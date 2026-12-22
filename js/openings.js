@@ -30,6 +30,7 @@ export function openingMode(x) {
   $('opsearch').oninput = (e) => show(e.target.value); $('opdrill').onclick = drill; $('opstop').onclick = () => { o.drill = null; draw(false); }; $('opreset').onclick = () => { o.drill = null; o.moves = []; o.at = 0; draw(false); };
   const step = (i) => { if (o.drill) return; o.at = Math.max(0, Math.min(o.moves.length, i)); draw(true); };
   return {
+    open,
     legal: (sq) => { const c = new Chess(fen()); return o.drill && c.turn() !== o.drill.side ? [] : c.moves({ square: sq, verbose: true }).map((m) => m.to); },
     async onMove(from, to) {
       const c = new Chess(fen()), opts = c.moves({ square: from, verbose: true }).filter((m) => m.to === to), promotion = opts.length > 1 ? await x.promote(c.turn()) : opts[0].promotion; if (opts.length > 1 && !promotion) return false; const u = from + to + (promotion ?? '');

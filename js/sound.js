@@ -1,12 +1,20 @@
 // Real recordings from Kenney's Impact Sounds (CC0): wood knocks, a plank and a bell. Nothing here is synthesized.
+// Each move layers a sharp tap for the click with a quiet low thud for weight.
 const FILES = ['tap1', 'tap2', 'tap3', 'knock', 'bell', 'thud'];
 // [file, delay in seconds, playback rate, volume]; "tap" takes turns between the three light knocks.
 export const MIX = {
-  move: [['tap', 0, 1, .8]],
-  capture: [['knock', 0, 1.12, .95], ['tap', .018, 1.2, .5]],
-  castle: [['tap', 0, 1, .75], ['tap', .11, .92, .8]],
-  check: [['tap', 0, 1.06, .8], ['bell', .03, 1.9, .16]],
-  mate: [['knock', 0, .9, .95], ['bell', .06, 1, .26], ['bell', .2, 1.5, .18]],
+  move: [['tap', 0, .94, .85], ['thud', 0, 1.9, .2]],
+  reply: [['tap', 0, .84, .75], ['thud', 0, 1.7, .22]],
+  capture: [['tap', 0, 1.3, .55], ['knock', .012, 1.05, .95], ['thud', .012, 1.5, .4]],
+  castle: [['tap', 0, .96, .8], ['thud', 0, 1.8, .2], ['tap', .12, .84, .9], ['thud', .12, 1.6, .28]],
+  check: [['tap', 0, 1, .85], ['thud', 0, 1.7, .25], ['bell', .035, 1.9, .15]],
+  promote: [['tap', 0, .94, .8], ['bell', .05, 1.5, .13], ['bell', .13, 2.25, .13]],
+  mate: [['knock', 0, .86, .95], ['thud', 0, 1.1, .6], ['bell', .08, 1, .24], ['bell', .22, 1.5, .17]],
+  premove: [['tap', 0, 1.5, .32]],
+  start: [['tap', 0, .84, .7], ['knock', .1, 1, .6], ['thud', .1, 1.5, .3]],
+  low: [['tap', 0, 1.7, .5], ['tap', .14, 1.7, .5]],
+  no: [['thud', 0, 1.4, .35]],
+  right: [['bell', 0, 1.5, .13], ['bell', .08, 2.25, .12]],
   brilliant: [['bell', .1, 1.5, .15], ['bell', .19, 1.89, .15], ['bell', .28, 2.25, .15], ['bell', .37, 3, .14]],
   great: [['bell', .1, 1.5, .15], ['bell', .2, 2.25, .15]],
   tricky: [['bell', .1, 1.68, .14], ['bell', .2, 2, .14], ['bell', .3, 1.78, .14]],
@@ -29,15 +37,15 @@ export class Sound {
   // Fetches a long clip ahead of time so it lands on the move.
   preload(file) { return ((this.long ??= {})[file] ??= fetch(`sounds/${file}`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => { delete this.long[file]; return null; })); }
   stopClip() { this.clipTurn = (this.clipTurn ?? 0) + 1; try { this.clipNode?.stop(); } catch {} this.clipNode = null; }
-  async play(kind) {
+  async play(kind, wait = 0) {
     if (!this.on || !MIX[kind]) return; await this.wake();
     for (const [name, delay, rate, volume] of MIX[kind]) {
       const clip = this.clips[name === 'tap' ? `tap${this.turn++ % 3 + 1}` : name]; if (!clip) continue;
       const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
       src.buffer = clip; src.playbackRate.value = rate * (name === 'bell' ? 1 : .98 + Math.random() * .04); gain.gain.value = volume;
-      src.connect(gain).connect(this.ctx.destination); src.start(this.ctx.currentTime + delay);
+      src.connect(gain).connect(this.ctx.destination); src.start(this.ctx.currentTime + wait + delay, .0045);
     }
     this.played = kind;
   }
 }
-export const moveSound = (m) => (m.san.endsWith('#') ? 'mate' : m.san.endsWith('+') ? 'check' : m.captured ? 'capture' : /^O-O/.test(m.san) ? 'castle' : 'move');
+export const moveSound = (m) => (m.san.endsWith('#') ? 'mate' : m.san.endsWith('+') ? 'check' : m.promotion ? 'promote' : m.captured ? 'capture' : /^O-O/.test(m.san) ? 'castle' : 'move');

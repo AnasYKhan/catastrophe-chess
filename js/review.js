@@ -11,7 +11,17 @@ export function winChance(line) {
 
 // Lichess's published per-move accuracy curve.
 export const moveAccuracy = (loss) =>
-  Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+  Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669 + 1));
+
+// Lichess's idea: moves in sharp parts of the game count for more. "wins" is White's chance before each move and at the end.
+export function sharpness(wins) {
+  const n = wins.length - 1, w = Math.max(2, Math.min(8, Math.floor(n / 10))), spread = (l) => { const m = l.reduce((a, b) => a + b, 0) / l.length; return Math.max(.5, Math.min(12, Math.sqrt(l.reduce((a, b) => a + (b - m) ** 2, 0) / l.length))); };
+  return Array.from({ length: n }, (_, i) => { const from = Math.max(0, i - w + 2); return spread(wins.slice(from, from + w)); });
+}
+// A rough one-game rating from the average loss in centipawns, pulled towards the player's real rating when it's known.
+export function gameRating(losses, rating) {
+  if (losses.length < 8) return null; const mean = losses.reduce((a, b) => a + b, 0) / losses.length, alone = 3100 * Math.exp(-.0115 * mean), r = rating ? alone * .55 + rating * .45 : alone; return Math.round(Math.max(100, Math.min(3200, r)) / 50) * 50;
+}
 
 // Material the side to move wins by capturing on a square, with both sides trading sensibly.
 export function captureGain(chess, square) {
@@ -105,13 +115,14 @@ export function rateMove({ move, before, after, previous }) {
   else if (loss < 10) label = 'inaccuracy';
   else if (loss < 20) label = 'mistake';
   else label = 'blunder';
-  return { label, kind, loss, playedWin, bestWin, best: best.pv[0], accuracy: moveAccuracy(loss) };
+  const cp = (l) => (l.mate !== undefined ? (l.mate > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, l.cp))), cpLoss = isBest || pos.isCheckmate() ? 0 : Math.max(0, cp(best) + (pos.isDraw() || !after[0] ? 0 : cp(after[0])));
+  return { label, kind, loss, cpLoss, playedWin, bestWin, best: best.pv[0], accuracy: moveAccuracy(loss) };
 }
 
 export function gameAccuracy(ratings) {
-  const a = ratings.filter((r) => r.label !== 'forced').map((r) => r.accuracy);
+  const kept = ratings.filter((r) => r.label !== 'forced'), a = kept.map((r) => r.accuracy);
   if (!a.length) return null;
-  const mean = a.reduce((x, y) => x + y, 0) / a.length;
+  const total = kept.reduce((x, r) => x + (r.weight ?? 1), 0), mean = kept.reduce((x, r) => x + r.accuracy * (r.weight ?? 1), 0) / total;
   const harmonic = a.length / a.reduce((x, y) => x + 1 / Math.max(y, 1), 0);
   return (mean + harmonic) / 2;
 }

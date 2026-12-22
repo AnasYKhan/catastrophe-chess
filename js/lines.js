@@ -1,4 +1,4 @@
-// Everything the cat says. {m} is a move, {p} a piece, {sq} a square, {n} a number.
+// Everything the cat says. {m} is a move, {p} {a} {b} pieces, {sq} a square, {n} a number, {w} what is won or lost.
 // Use double quotes, write the way people talk, and rebuild the word list after editing (tools/words.mjs).
 export const LINES = {
   brilliant: [
@@ -67,16 +67,99 @@ export const MOMENTS = {
   sorry: ["There, that's better. I knew you were still in there.", "Good recovery. We'll never mention the last one. I will. But not today.", "Okay, back on your feet."],
 };
 export const FACTS = {
-  mated: ["That lets them force checkmate in {n}.", "Now there's a checkmate coming in {n}, and it isn't yours.", "It walks into checkmate in {n}."],
-  mating: ["It's checkmate in {n} from here.", "You've got checkmate in {n}. Don't get creative.", "Checkmate in {n}. I can smell it."],
-  hangs: ["The {p} on {sq} is just sitting there now.", "You left the {p} on {sq} all alone.", "They can take the {p} on {sq} for free.", "Say goodbye to the {p} on {sq}.", "Who's looking after the {p} on {sq}? Nobody, that's who."],
-  bait: ["If they grab the {p} on {sq}, they'll regret it.", "The {p} on {sq} is bait.", "Yes, they can take the {p} on {sq}. Let them."],
-  takes: ["And you get a {p} out of it.", "That {p} on {sq} was delicious.", "One {p}, off the table.", "I do love it when a {p} falls down."],
-  better: ["{m} was right there.", "I wanted {m}.", "{m} was the move.", "Try {m} next time.", "You were looking for {m}.", "{m}, and we'd both be happier.", "It was {m}. It was always {m}."],
-  expect: ["I'd watch for {m}.", "{m} is probably next.", "They'll want {m} now.", "If they've got any sense, it's {m} next.", "My whiskers say {m}."],
+  // What went wrong. {m} is the reply that punishes it, {w} is what it costs.
+  mated: ["That lets them force checkmate in {n}, starting with {m}.", "Now there's a checkmate coming in {n}, and it isn't yours. It starts with {m}.", "It walks into checkmate in {n}. Watch {m}."],
+  mated1: ["And now {m} is checkmate. Next move. Just like that.", "They've got checkmate right now. {m}.", "That walks straight into {m}. Checkmate."],
+  badCapture: ["You can't keep it, though. {m} takes right back.", "Looks free, isn't free. {m} takes back and you're behind.", "That was guarded. {m}, and it costs more than you won."],
+  walkedInto: ["{m} just takes it.", "You put the {a} where they can grab it. {m}.", "That square's covered. {m} wins the {a}."],
+  unguarded: ["That {p} was guarding the {a} on {sq}. Now {m} takes it.", "The {a} on {sq} needed that {p}. {m} picks it up.", "You moved the bodyguard. {m} takes the {a} on {sq}."],
+  ignored: ["Your {a} on {sq} was already under attack, and it still is. {m} takes it.", "You forgot about the {a} on {sq}. They won't. {m}.", "The {a} on {sq} was asking for help. {m} takes it."],
+  hangs: ["The {a} on {sq} is just sitting there now. {m} takes it.", "Now {m} wins the {a}.", "Who's looking after the {a} on {sq}? Nobody, that's who. {m}."],
+  allows_fork: ["Now {m} forks your {a} and your {b}.", "{m} hits the {a} and the {b} at the same time. You only get to save one.", "It lets in {m}, and that's a fork. {a} and {b}, both at once."],
+  allows_skewer: ["{m} skewers you. The {a} has to move, and the {b} is behind it.", "Now {m} lines up your {a} and your {b}."],
+  allows_pin: ["{m} pins your {a} to the {b}, and it can't move.", "After {m} your {a} is stuck in front of the {b}."],
+  allows_discovered: ["{m} steps aside and their {p} hits your {a}.", "There's a {p} hiding behind that. {m} opens it up on your {a}."],
+  allows_discoveredCheck: ["{m} is a check from the piece behind it. Those hurt.", "{m} opens up a check, and the piece that moved gets a free turn."],
+  allows_trap: ["{m} traps your {a}. It's got nowhere to go.", "After {m} your {a} can't get out."],
+  allows_mateThreat: ["{m} threatens checkmate, and you'd have to drop everything.", "Then {m}, and suddenly you're the one running."],
+  loses: ["It costs you {w} after {m}.", "{m}, and a few moves later you're down {w}.", "They get {w} out of this, starting with {m}."],
+  passive: ["It lets them take over with {m}.", "{m} is really annoying now.", "Now they get to play {m}, and it stings."],
+  // The better move, and what it would have done.
+  better: ["{m} was right there.", "I wanted {m}.", "{m} was the move.", "You were looking for {m}.", "It was {m}. It was always {m}."],
+  b_checkmate: ["{m} was checkmate. Actual checkmate.", "You had {m}, and that's checkmate. I need a minute."],
+  b_mating: ["{m} forces checkmate in {n}.", "{m} was checkmate in {n}."],
+  b_fork: ["{m} forks the {a} and the {b}.", "I wanted {m}, hitting the {a} and the {b} together."],
+  b_skewer: ["{m} skewers the {a}, and you win the {b} behind it.", "{m} lines up the {a} and the {b}."],
+  b_pin: ["{m} pins the {a} to the {b}.", "{m} would've stuck that {a} to the {b}."],
+  b_discovered: ["{m} opens up your {p} on their {a}.", "{m} steps out of the way and your {p} hits the {a}."],
+  b_discoveredCheck: ["{m} opens a check from behind. So mean. So good."],
+  b_free: ["{m} just takes the {a}. For free.", "There was a free {a} on {sq}. {m}."],
+  b_goodTrade: ["{m} gives a {p} and gets a {a}. That's shopping."],
+  b_mateThreat: ["{m} threatens checkmate and keeps them busy."],
+  b_trap: ["{m} traps the {a}. It can't get out.", "{m}, and that {a} is never going home."],
+  b_save: ["{m} looks after the {a} that was in trouble.", "{m} saves your {a}."],
+  b_attack: ["{m} goes after the {a} on {sq}.", "{m} bothers the {a} on {sq}, and they'd have to deal with it."],
+  b_castle: ["{m} gets the king safe first.", "You could've just tucked the king in with {m}."],
+  b_develop: ["{m} brings another piece out.", "{m} gets that {p} off the bench."],
+  b_centre: ["{m} grabs some of the middle.", "{m} fights for the centre."],
+  b_wins: ["{m} wins {w} by force.", "{m} picks up {w} in a few moves."],
+  // What a good move does.
+  g_mating: ["It's checkmate in {n} from here.", "You've got checkmate in {n}. Don't get creative.", "Checkmate in {n}. I can smell it."],
+  g_fork: ["That's a fork. The {a} and the {b}, both at once.", "You're hitting the {a} and the {b}. They can only save one."],
+  g_skewer: ["That skewers the {a}, and the {b} is right behind it."],
+  g_pin: ["Now their {a} is pinned to the {b}.", "That {a} can't move without losing the {b}. Lovely pin."],
+  g_discovered: ["You opened up the {p} behind it, and now the {a} is in trouble."],
+  g_discoveredCheck: ["A check from the piece behind. Sneaky."],
+  g_free: ["Free {a}. Thank you very much.", "Nobody was guarding that {a}.", "One {a}, on the house."],
+  g_goodTrade: ["A {p} for a {a}. I'll take that deal every time.", "You gave a {p} and got a {a}. Bargain."],
+  g_mateThreat: ["And you're threatening {m}. That's checkmate.", "If they fall asleep, {m} is checkmate."],
+  g_trap: ["That {a} has nowhere to go now.", "You've trapped the {a} on {sq}."],
+  g_save: ["Good, the {a} was in trouble.", "And you noticed they were after your {a}."],
+  g_attack: ["Now the {a} on {sq} has to do something.", "That puts a bit of pressure on the {a} on {sq}."],
+  g_trade: ["Swapping pieces. Fair enough."],
+  g_passed: ["That pawn's got nobody in front of it. Run, little guy.", "Passed pawn. I'd be nervous if I were them."],
+  g_develop: ["Another {p} out of bed.", "Good, everybody gets to play."],
+  g_centre: ["You get a nice bit of the middle.", "The middle of the board. Best spot on the sofa."],
+  g_openFile: ["That rook's got a clear view now.", "A rook on an open file is a happy rook."],
+  g_kingActive: ["In an endgame the king's allowed out. Good.", "Yes, bring the king. He's strong now."],
+  g_wins: ["That wins {w}.", "You're coming out of this with {w}."],
+  bait: ["If they grab the {a} on {sq}, they'll regret it.", "The {a} on {sq} is bait.", "Yes, they can take the {a} on {sq}. Let them."],
+  expect: ["I'd watch for {m}.", "{m} is probably next.", "They'll want {m} now.", "My whiskers say {m}."],
   sacrifice: ["You're daring them to take it.", "It's free, if they're silly enough.", "Go on, take it. That's what you're whispering, isn't it?"],
   mate: ["And you're threatening checkmate. Act natural.", "Checkmate next move, if they don't notice."],
   fork: ["That hits two things at once. Greedy. Good.", "Two targets, one paw."],
+};
+// The coach during a game: what they're up to, and a nudge that doesn't give the move away.
+export const COACH = {
+  t_mate: ["Careful. They're threatening checkmate with {m}.", "Stop everything. {m} is coming, and it leads to checkmate."],
+  t_take: ["They're after your {a} on {sq}.", "Your {a} on {sq} is in trouble. {m} takes it.", "Psst. Your {a} on {sq}. They want it.", "If you do nothing, {m} takes the {a}."],
+  t_fork: ["Watch out for {m}. It would fork your {a} and your {b}.", "They'd love to play {m} and hit two things at once."],
+  t_win: ["They've got an idea with {m}. It could cost you {w}.", "Something's cooking over there. Look at {m}."],
+  n_checkmate: ["You've got checkmate this move. Find it.", "Stop. Look closely. It's checkmate."],
+  n_mating: ["There's a forced checkmate here. Look at every check.", "You can finish this. Start with something forcing."],
+  n_fork: ["One of your pieces can attack two things at once.", "I smell a fork."],
+  n_skewer: ["Two of their pieces are lined up. That's never an accident.", "Look for a straight line through something big."],
+  n_pin: ["You can pin something here.", "One of their pieces is standing in front of something better."],
+  n_discovered: ["Something of yours is hiding behind something else. Open the door.", "What happens if a piece just steps aside?"],
+  n_discoveredCheck: ["There's a check hiding behind one of your pieces."],
+  n_free: ["Something of theirs isn't guarded. Take a look.", "There's a snack on the board.", "Free stuff! Look around."],
+  n_goodTrade: ["You can swap something small for something big."],
+  n_mateThreat: ["You can threaten checkmate here. Make them panic.", "Their king looks lonely. Go and say hello."],
+  n_trap: ["One of their pieces is running out of squares.", "You can catch something that can't get away."],
+  n_save: ["Something of yours needs saving first.", "Before anything clever, look after your own stuff."],
+  n_attack: ["Can you bother one of their pieces with a normal move?", "Look for a move that comes with a threat."],
+  n_trade: ["A swap would be fine here.", "Trading pieces suits you."],
+  n_castle: ["Your king would love to be indoors.", "Is it time to castle? I think it's time to castle."],
+  n_promote: ["You've got a pawn that's nearly famous."],
+  n_passed: ["That pawn of yours wants to run."],
+  n_develop: ["Somebody's still in bed. Wake up a new piece.", "Bring out something that hasn't moved yet."],
+  n_centre: ["Who owns the middle right now? It should be you.", "The centre looks a bit empty."],
+  n_openFile: ["Your rooks look bored. Find them an open road."],
+  n_kingActive: ["It's an endgame. Your king's allowed to help."],
+  n_quiet: ["Nothing's on fire. Improve your worst piece.", "Quiet position. Which of your pieces is doing the least?", "No tricks here. Just make something a little better.", "Take a breath. What do they want? Then what do you want?"],
+  piece: ["I'd use the {p} on {sq}.", "It's a job for the {p} on {sq}.", "Look at the {p} on {sq}."],
+  show: ["Fine. {m}.", "It's {m}. You were close. Probably.", "Here. {m}. Don't tell anyone I helped."],
+  stop: ["Want that one back?", "You can take it back. I'll look away.", "Want another go at it?"],
 };
 export const SAY = {
   hello: ["Show me what you did. Click through, or move the pieces yourself. I've got time.", "All right, let's see the damage. Step through it, or try your own moves.", "I've got popcorn. Well, I've got kibble. Go on, first move.", "Let's go through this together. You move, I'll make faces."],
@@ -94,9 +177,6 @@ export const SAY = {
   over: ["Want to go over it, or just start another one?", "We could review it. You might not like it."],
   pickBot: ["Pick somebody to fight. I'll keep score.", "Who are we picking on today?", "Go on, choose one. The small ones bite too."],
   undo: ["I saw nothing.", "Oh, we're doing take backs? Okay.", "Undone. I won't tell if you won't.", "Sure. Real life doesn't have that button, by the way.", "Quick, before anybody notices."],
-  danger: ["Your {p} is in trouble.", "Careful, they're after your {p}.", "Psst. Your {p}.", "Somebody's eyeing up your {p}.", "I'd worry about that {p} if I were you."],
-  think: ["Have a look at your {p}.", "Your {p} wants to do something.", "There's a nice move for a {p} here.", "I'd be thinking about a {p}.", "What could a {p} do here?", "If I had to pick, I'd move a {p}."],
-  mateHint: ["You've got a checkmate here. Go and find it.", "Stop. Look closely. There's a checkmate.", "I don't want to spoil it, but this could be over soon."],
   solve: ["Find the best move.", "All right, what's the trick here?", "There's something good in here. Sniff it out.", "One move wins. The others make me sad.", "Take a look. Don't just grab things. That's my job."],
   keepGoing: ["Yes! Keep going.", "That's it. What's next?", "Good. Don't stop now.", "Mm hm. And then?"],
   solved: ["Got it! Look at that big brain.", "Solved. I'd have got there too, after a nap.", "Yes! That was a good one.", "Nice. You didn't even need me.", "You cracked it. Have a biscuit."],
@@ -108,6 +188,11 @@ export const SAY = {
   time: ["Time's up! Paws off the board.", "That's time. My heart's going like crazy.", "Out of time. You were flying, though."],
   pickPuzzle: ["What are we solving?", "Pick a puzzle. I'll watch from up here.", "Choose something. Make it a hard one."],
   dailyFailed: ["Today's puzzle didn't load. Try again in a bit."],
+  record: ["New record! Look at those eyes.", "That's your best one yet. I'm telling people."],
+  train: ["Practice makes you slightly less embarrassing.", "Pick a drill. I'll hold the stopwatch.", "Nobody likes training. Everybody likes winning."],
+  learnAsk: ["You slipped here. What should you have played?", "Same spot, second chance. Find something better.", "This is where it went wrong. Fix it.", "Okay, detective. What was the right move?"],
+  learnDone: ["All fixed. Now try not to need this next time.", "That's every mistake. You look taller.", "Done. See? You knew all along. Mostly."],
+  noMistakes: ["Nothing to fix. I'm a little bit annoyed."],
   pickOpening: ["Pick an opening, or just start moving things.", "Search for one, or push a pawn and see where it goes."],
   bookMove: ["That's the one.", "Yep, that's the line.", "Good memory.", "Mm hm, keep going."],
   offLine: ["Not this time. Follow the arrow.", "That's a different opening. Look at the arrow.", "Nope, the arrow. Follow the arrow."],
@@ -129,6 +214,22 @@ export const BOT_LINES = {
   countess: ["How brave of you to come.", "I do hope you'll last longer than the others.", "Take your time, darling. It won't help."],
   catastrophe: ["I've already seen how this ends.", "I'd wish you luck, but we both know.", "Make your first move. I've made all of mine."],
 };
+// What a bot says during the game: it took something, lost something, gave or got a check, is winning, is losing, won, or lost.
+export const CHAT = {
+  noodle: { took: ["I got one! What does it do?", "Mine now. I'm going to call it Steve.", "Oops. Was that allowed?"], lost: ["Hey, I was using that.", "Bye, little guy.", "It's fine. I've got more. I think."], check: ["Check! I read about that!", "Is that check? I think that's check!"], checked: ["Why's everybody looking at my king?", "He's just standing there!"], ahead: ["Wait, am I winning? Don't tell me. Tell me.", "I don't know what I'm doing, and it's working!"], behind: ["This is a lot of empty squares.", "Can I borrow a queen?"], won: ["I won? I won! I need to call my mum!"], beat: ["Good game! Can I have a snack now?"] },
+  biscuit: { took: ["Nom.", "I'm sorry! It was right there.", "Thank you for sharing."], lost: ["Aw. He was my favourite.", "That's okay. We can share."], check: ["Excuse me. Check. Sorry.", "Your king looks nice today. Check."], checked: ["Oh no, please be nice to him.", "Eek."], ahead: ["I think I'm doing well. Are you okay?", "Do you want one of mine back?"], behind: ["You're really good at this.", "I'm having fun anyway."], won: ["Did I win? We can both have a medal."], beat: ["Yay, you did it! I helped!"] },
+  pickle: { took: ["Ha! All part of the plan. It isn't, but still.", "I can't believe that worked.", "And I'll have that."], lost: ["I meant to do that. I did not mean to do that.", "Okay, so the plan has a hole in it.", "Classic me."], check: ["Check! Step one of nine.", "Check! I've got no follow up."], checked: ["That wasn't in the plan.", "Okay, new plan. Run."], ahead: ["I'm winning? Something's wrong.", "Nobody touch anything."], behind: ["This is fine. The room's a bit warm.", "In hindsight, no."], won: ["The plan worked! I've never seen the end of one before!"], beat: ["Yeah, that sounds about right."] },
+  mochi: { took: ["Ooh. Sorry. But also, yes.", "I've been practising that.", "Got you."], lost: ["Not Gerald!", "Oh. Okay. Deep breaths.", "I saw it just as I let go."], check: ["Check. Was that too loud?", "Check! My paws are shaking."], checked: ["Eep. Okay. I can fix this.", "That's a bit close."], ahead: ["I think this is going well. I'm scared to say it.", "Don't get excited, Mochi."], behind: ["I'm learning a lot. Mostly about losing.", "It isn't over yet, right?"], won: ["I did it! I can't feel my tail!"], beat: ["You were lovely. Can we go again?"] },
+  socks: { took: ["Just like in the movie.", "I'll have that, thanks.", "Boom. That's the serious face working."], lost: ["That didn't happen in the movie.", "Okay, that one's on me.", "Fine. I've got a sequel planned."], check: ["Check. Cue the music.", "Check. Dramatic pause."], checked: ["Plot twist.", "Didn't see that in the trailer."], ahead: ["This is the part where the hero wins.", "I'm feeling pretty good about this one."], behind: ["Every hero has a sad bit in the middle.", "Time for the comeback scene."], won: ["Roll the credits."], beat: ["Huh. So I was the villain."] },
+  waffles: { took: ["Don't mind if I do.", "Delicious. Any more?", "You weren't going to finish that, were you?"], lost: ["I was saving that for later.", "Hey! That was my lunch.", "Now I'm hungry and sad."], check: ["Check. Is the king edible?", "Check, please. Get it?"], checked: ["Somebody's in my kitchen.", "Not while I'm eating."], ahead: ["I'm stuffed, and I'm still going.", "This is a buffet."], behind: ["The fridge is looking pretty empty.", "I should've had breakfast."], won: ["And that's dessert."], beat: ["You ate everything. I respect that."] },
+  duchess: { took: ["I'll have that taken away.", "You left it lying about, darling.", "How careless of you."], lost: ["I never liked that one anyway.", "Well. That was rude.", "Do put it down gently."], check: ["Check. Mind your manners.", "Your king is slouching. Check."], checked: ["I beg your pardon?", "One does not simply poke the king."], ahead: ["It's going rather well, isn't it? For me.", "You may resign whenever it suits you."], behind: ["I'm not losing. I'm being generous.", "Somebody open a window."], won: ["A lovely afternoon. We must do it again."], beat: ["Hmm. I shall have a word with my staff."] },
+  professor: { took: ["As expected.", "Page forty two. Free pieces.", "That will be on the test."], lost: ["Interesting. I'll make a note of that.", "Hmm. A gap in the reading.", "I assigned that piece too early."], check: ["Check. Show your working.", "Check. You have one minute."], checked: ["A fair question.", "Let me consult my notes."], ahead: ["The numbers are on my side.", "You've stopped taking notes, I see."], behind: ["I may have to grade myself on this one.", "This wasn't in the book."], won: ["Class dismissed."], beat: ["Full marks. I'm as surprised as anyone."] },
+  midnight: { took: ["You didn't see me, did you?", "One less.", "It was dark. You were slow."], lost: ["A shadow. Nothing more.", "Take it. I have others.", "Hm. Good eyes."], check: ["Behind you.", "Check. I've been here a while."], checked: ["So you can see in the dark.", "Bold."], ahead: ["The lights are going out.", "It's getting late for you."], behind: ["I've waited out longer nights.", "Don't get comfortable."], won: ["Good night."], beat: ["Morning already. Well played."] },
+  pounce: { took: ["Ha! Got it!", "Too slow!", "And I'm not even warmed up."], lost: ["Who needs it? Charge!", "A small price for glory.", "Fine! Fewer pieces, more speed."], check: ["Check! Run!", "I can hear your king squeaking. Check!"], checked: ["You dare attack me?", "Finally, a fight!"], ahead: ["There's no stopping this!", "I can see the end from here!"], behind: ["I've got you right where I want you. Near me.", "Retreat? What's that?"], won: ["Victory! Somebody ring a bell!"], beat: ["What a fight! Again! Right now!"] },
+  countess: { took: ["Oh, was that important?", "You really should lock your doors.", "One by one, darling."], lost: ["You've got teeth. How charming.", "Enjoy it. It's the last one.", "I let you have that."], check: ["Knock knock, darling. Check.", "Check. Don't get up."], checked: ["How forward of you.", "Careful. I bite."], ahead: ["The others lasted a little longer.", "You're doing so well. It's almost sad."], behind: ["You've been practising. I can smell it.", "How unusual. I'm awake."], won: ["Do leave your name at the door. For my collection."], beat: ["Well. I'll remember you. I remember everyone."] },
+  catastrophe: { took: ["I took that eleven moves ago. You're only seeing it now.", "Yes. That one was always mine.", "Did you think it was safe?"], lost: ["Keep it. You'll need something to hold.", "That's what I wanted you to do.", "How sweet. You think that helps."], check: ["Check. It doesn't matter where you go.", "Check. We've been here before."], checked: ["Cute.", "I felt a breeze."], ahead: ["You can stop at any time. You won't, though.", "I'm being gentle. This is gentle."], behind: ["Hm. Hold still. I want to look at you.", "That isn't how this goes."], won: ["As I said. Same time tomorrow?"], beat: ["No. That's not. Do it again. Slowly."] },
+};
+export const CHAT_LINES = Object.fromEntries(Object.entries(CHAT).flatMap(([b, o]) => Object.entries(o).map(([k, l]) => [`${b}_${k}`, l])));
 // Draws from a shuffled pile, so nothing repeats until every line in the list has been used.
 const piles = new Map();
 export function fresh(list, random = Math.random) {
@@ -139,5 +240,6 @@ export function fresh(list, random = Math.random) {
   }
   return p.last = p.left.pop();
 }
-export const fill = (t, v = {}) => t.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+export const fill = (t, v = {}) => t.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '').replace(/(^|[.!?] )([a-z])(?=[a-z]{2,} )/g, (_, a, b) => a + b.toUpperCase());
 export const say = (key, v) => fill(fresh(SAY[key]), v);
+export const coach = (key, v) => fill(fresh(COACH[key]), v);
