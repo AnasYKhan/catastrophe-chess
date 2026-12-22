@@ -44,7 +44,7 @@ const local = Object.assign({}, ...(await Promise.all([manifest('cats-permitted'
 // A mood can hold one picture or a list that takes turns. "dance" plays on checkmate and may be a GIF.
 const FALLBACK = { dance: 'brilliant', tricky: 'inaccuracy' };
 const turns = {};
-const pictures = (mood) => (local[mood] ? local[mood] : FALLBACK[mood] ? pictures(FALLBACK[mood]) : [`cats/${mood}.webp`]);
+export const pictures = (mood) => (local[mood] ? local[mood] : FALLBACK[mood] ? pictures(FALLBACK[mood]) : [`cats/${mood}.webp`]);
 const picture = (mood) => { const all = pictures(mood); turns[mood] = (turns[mood] ?? -1) + 1; return all[turns[mood] % all.length]; };
 export class Cat {
   constructor(img) { this.img = img; this.mood = null; this.turn = 0; for (const m of [...Object.keys(LINES), 'idle', 'wet']) for (const p of pictures(m)) new Image().src = p; }

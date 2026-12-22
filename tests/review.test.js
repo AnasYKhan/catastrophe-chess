@@ -113,6 +113,7 @@ test('the small voice can pronounce everything the cat says', async () => {
   const { words, vocab } = JSON.parse(readFileSync(new URL('../site/voice/words.json', import.meta.url))), host = readFileSync(new URL('../site/js/host.js', import.meta.url), 'utf8');
   const lines = [...host.slice(host.indexOf('const LINES'), host.indexOf('const NAME')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   lines.push('Step through the game, or move any piece for either side. I will be watching.', 'Find something better. I have all night.', 'That is checkmate. Goodnight.', 'And that makes it a draw.', 'It allows mate in 12.', 'It forces mate in 3.', 'It threatens mate next move.', 'It attacks two things at once.', 'It offers material and dares them to take it.', 'Well, well. I will be watching.');
+  for (const f of ['play', 'puzzles', 'openings']) lines.push(...(await import(`../site/js/${f}.js`)).LINES); lines.push(...(await import('../site/js/play.js')).BOTS.map((b) => b.line));
   for (const p of ['pawn', 'knight', 'bishop', 'rook', 'queen']) lines.push(`It leaves the ${p} on a4 to be taken.`, `It takes the ${p} on h8.`);
   for (const m of ['e4', 'axb5', 'Nf3', 'Nbd7', 'R1e2', 'Qxh7#', 'O-O', 'O-O-O+', 'exd8=Q+', 'Bb5+', 'c1=N']) lines.push(`${m} was better.`, `Expect ${m} next.`);
   const missing = []; for (const l of lines) for (const s of sentences(l)) assert.ok(tokens(phonemes(speakable(s), words, missing), vocab).length < 180, s);
@@ -130,4 +131,22 @@ test('a player effect applies whichever side they play', async () => {
 test('every friend entry is scrambled and its sound exists', async () => {
   const { readFileSync, existsSync } = await import('node:fs'); const all = JSON.parse(readFileSync(new URL('../site/data/friends.json', import.meta.url)));
   for (const [k, f] of Object.entries(all)) { assert.match(k, /^[0-9a-f]{24}$/); assert.ok(f.line || f.effect); if (f.effect) assert.ok(existsSync(new URL(`../site/sounds/${f.effect}.mp3`, import.meta.url))); }
+});
+test('weak bots always make a legal move, and stronger ones pick better', async () => {
+  const { weakMove, BOTS } = await import('../site/js/play.js'), lines = [{ cp: 300, pv: ['a'] }, { cp: 0, pv: ['b'] }, { cp: -400, pv: ['c'] }], legal = ['a', 'b', 'c', 'd'];
+  const best = (elo) => { let seed = 7, n = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 2000; i++) { const m = weakMove(lines, legal, elo, rnd); assert.ok(legal.includes(m)); n += m === 'a'; } return n; };
+  assert.ok(best(250) < best(800) && best(800) < best(1200)); assert.equal(weakMove([], legal, 250, () => 0), 'a'); assert.deepEqual([...BOTS].map((b) => b.elo), [...BOTS].map((b) => b.elo).sort((a, b) => a - b));
+});
+test('the coach spots a piece in danger', async () => {
+  const { inDanger } = await import('../site/js/play.js');
+  assert.equal(inDanger(new Chess('k7/8/8/3p4/4B3/8/8/K7 w - - 0 1')).square, 'e4'); assert.equal(inDanger(new Chess()), null);
+});
+test('puzzles are valid and picked near your rating', async () => {
+  const { readFileSync } = await import('node:fs'); const { pick, newRating, themeName } = await import('../site/js/puzzles.js'), d = JSON.parse(readFileSync(new URL('../site/data/puzzles.json', import.meta.url)));
+  assert.ok(d.puzzles.length > 2000); for (const p of d.puzzles.filter((_, i) => i % 40 === 0)) { const c = new Chess(p[1]); for (const u of p[2].split(' ')) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); assert.equal(p[2].split(' ').length % 2, 0); }
+  assert.ok(Math.abs(pick(d.puzzles, 1200)[3] - 1200) < 60); const fork = d.themes.indexOf('fork'); assert.ok(pick(d.puzzles, 1500, { theme: fork })[4].includes(fork)); assert.ok(newRating(800, 1000, true) > 820 && newRating(800, 600, false) < 780); assert.equal(themeName('mateIn2'), 'Mate in 2');
+});
+test('every named opening line is legal and searchable', async () => {
+  const { readFileSync } = await import('node:fs'); const { search, families } = await import('../site/js/openings.js'), lines = JSON.parse(readFileSync(new URL('../site/data/lines.json', import.meta.url)));
+  for (const [, , san] of lines.filter((_, i) => i % 25 === 0)) { const c = new Chess(); for (const m of san.split(' ')) c.move(m); } assert.ok(search(lines, 'sicilian najdorf').length); assert.ok(search(lines, 'e4 e5 Nf3').length); assert.equal(families(lines)[0][0], 'Sicilian Defense');
 });

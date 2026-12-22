@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { split } from '../site/js/phonemes.js';
 const read = (f) => JSON.parse(readFileSync(f)), [gold, cmu, vocab] = process.argv.slice(2, 5).map(read), root = new URL('../site/', import.meta.url);
-const source = ['js/host.js', 'js/app.js', 'js/voice.js'].map((f) => readFileSync(new URL(f, root), 'utf8')).join('\n'), friends = Object.values(read(new URL('data/friends.json', root))).map((f) => f.line ?? '');
+const source = ['js/host.js', 'js/app.js', 'js/voice.js', 'js/play.js', 'js/puzzles.js', 'js/openings.js'].map((f) => readFileSync(new URL(f, root), 'utf8')).join('\n'), friends = Object.values(read(new URL('data/friends.json', root))).map((f) => f.line ?? '');
 const text = [...source.matchAll(/'([^'\n]*)'|`([^`\n]*)`/g)].map((m) => (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, ' ')).concat(friends, [...Array(100).keys()].map(String)).join(' . ');
 const OWN = { the: 'ðə', a: 'ɐ', an: 'ən', to: 'tə', i: 'ˌI', 'i\'ll': 'ˌIl', b: 'bˈi', c: 'sˈi', d: 'dˈi', e: 'ˈi', f: 'ˈɛf', g: 'ʤˈi', h: 'ˈAʧ' };
 const words = {}, unknown = [];

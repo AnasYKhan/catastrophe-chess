@@ -69,7 +69,7 @@ export class Board {
     this.marked = [move, label]; this.el.querySelector('.badge')?.remove();
     for (const [s, n] of Object.entries(this.squares)) {
       n.classList.toggle('last', !!move && (s === move.from || s === move.to));
-      n.style.setProperty('--mark', label ? `var(--${label})` : 'var(--accent)');
+      n.style.setProperty('--mark', label ? `var(--${label})` : '');
     }
     if (!move || !label) return;
     const b = document.createElement('div'), [x, y] = this.xy(move.to);

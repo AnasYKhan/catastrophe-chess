@@ -33,3 +33,6 @@ Cat photos: `site/cats/credits.json`, each under its own licence.
 
 ## Publishing
 Commit, then run `tools/publish.sh`. It runs the tests and updates the `gh-pages` branch, which GitHub Pages serves.
+
+## Play, puzzles and openings
+`tools/puzzles.mjs` builds `site/data/puzzles.json` from the Lichess puzzle database (CC0). `tools/openings.mjs` builds the opening names and lines from lichess-org/chess-openings (CC0). Masters statistics and the daily puzzle come live from Lichess. Bots at 1320 and above use Stockfish's own strength limit; weaker ones choose loosely among its moves, so their ratings are estimates.

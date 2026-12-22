@@ -20,6 +20,14 @@ export class Engine {
       this.worker.postMessage(cmd);
     });
   }
+  // The engine's own choice of move, used for bots that play below full strength.
+  choose(fen, elo, ms = 350) {
+    const run = async () => {
+      await this.ready; for (const [k, v] of [['MultiPV', 1], ['UCI_LimitStrength', elo < 3100], ['UCI_Elo', Math.max(1320, Math.min(3190, elo))]]) this.worker.postMessage(`setoption name ${k} value ${v}`);
+      this.worker.postMessage(`position fen ${fen}`); const l = await this.command(`go movetime ${ms}`, (x) => x.startsWith('bestmove')); this.worker.postMessage('setoption name UCI_LimitStrength value false'); return l.split(' ')[1];
+    };
+    const result = this.queue.then(run); this.queue = result.catch(() => {}); return result;
+  }
   // Resolves to lines sorted best first; scores are from the side to move.
   analyse(fen, { depth = 14, multipv = 2, signal } = {}) {
     const run = async () => {
