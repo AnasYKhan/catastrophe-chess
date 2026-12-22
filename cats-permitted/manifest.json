@@ -1,0 +1,22 @@
+{
+ "brilliant": "brilliant.webp",
+ "great": "great.webp",
+ "best": "best.webp",
+ "excellent": "excellent.webp",
+ "good": "good2.webp",
+ "idle": "good.webp",
+ "forced": "forced.webp",
+ "inaccuracy": "inaccuracy.webp",
+ "mistake": [
+  "mistake.webp",
+  "mistake2.webp"
+ ],
+ "miss": "miss.webp",
+ "blunder": [
+  "blunder.webp",
+  "blunder2.webp"
+ ],
+ "wet": "wet.webp",
+ "tricky": "inaccuracy2.webp",
+ "book": "book.webp"
+}
