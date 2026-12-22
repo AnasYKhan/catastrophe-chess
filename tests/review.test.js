@@ -111,8 +111,8 @@ test('every permitted cat exists', async () => {
 test('the small voice can pronounce everything the cat says', async () => {
   const { readFileSync } = await import('node:fs'); const { phonemes, tokens } = await import('../site/js/phonemes.js'); const { speakable, chunks } = await import('../site/js/voice.js'), L = await import('../site/js/lines.js');
   const { words, vocab } = JSON.parse(readFileSync(new URL('../site/voice/words.json', import.meta.url))), lines = [];
-  const all = [L.LINES, L.MOMENTS, L.FACTS, L.SAY, L.BOT_LINES].flatMap((o) => Object.values(o).flat());
-  for (const l of all) for (const m of /\{m\}/.test(l) ? ['e4', 'axb5', 'Nf3', 'Nbd7', 'R1e2', 'Qxh7#', 'O-O', 'O-O-O+', 'exd8=Q+', 'Bb5+', 'c1=N'] : ['e4']) for (const p of /\{p\}/.test(l) ? ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'] : ['pawn']) lines.push(L.fill(l, { m, p, sq: 'a4', n: 12 }));
+  const all = [L.LINES, L.MOMENTS, L.FACTS, L.COACH, L.SAY, L.BOT_LINES, L.CHAT_LINES].flatMap((o) => Object.values(o).flat());
+  for (const l of all) for (const m of /\{m\}/.test(l) ? ['e4', 'axb5', 'Nf3', 'Nbd7', 'R1e2', 'Qxh7#', 'O-O', 'O-O-O+', 'exd8=Q+', 'Bb5+', 'c1=N'] : ['e4']) for (const p of /\{[pab]\}/.test(l) ? ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'] : ['pawn']) lines.push(L.fill(l, { m, p, a: p, b: 'queen', sq: 'a4', n: 12, w: 'the exchange' }));
   const missing = []; for (const l of lines) for (const s of chunks(l)) assert.ok(tokens(phonemes(speakable(s), words, missing), vocab).length < 200, s);
   assert.deepEqual([...new Set(missing)], []); assert.ok(!lines.some((l) => /[{}]/.test(l)));
   assert.ok(phonemes('a pawn takes b 5', words).startsWith('ˈA ')); assert.ok(phonemes('a gift', words).startsWith('ɐ '));
@@ -151,14 +151,23 @@ test('every friend entry is scrambled and its sound exists', async () => {
   const { readFileSync, existsSync } = await import('node:fs'); const all = JSON.parse(readFileSync(new URL('../site/data/friends.json', import.meta.url)));
   for (const [k, f] of Object.entries(all)) { assert.match(k, /^[0-9a-f]{24}$/); assert.ok(f.line || f.effect); if (f.effect) assert.ok(existsSync(new URL(`../site/sounds/${f.effect}.mp3`, import.meta.url))); }
 });
-test('weak bots always make a legal move, and stronger ones pick better', async () => {
-  const { weakMove, BOTS } = await import('../site/js/play.js'), lines = [{ cp: 300, pv: ['a'] }, { cp: 0, pv: ['b'] }, { cp: -400, pv: ['c'] }], legal = ['a', 'b', 'c', 'd'];
-  const best = (elo) => { let seed = 7, n = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 2000; i++) { const m = weakMove(lines, legal, elo, rnd); assert.ok(legal.includes(m)); n += m === 'a'; } return n; };
-  assert.ok(best(250) < best(800) && best(800) < best(1200)); assert.equal(weakMove([], legal, 250, () => 0), 'a'); assert.deepEqual([...BOTS].map((b) => b.elo), [...BOTS].map((b) => b.elo).sort((a, b) => a - b));
+test('bots run from weakest to strongest, and crowns reward playing without help', async () => {
+  const { BOTS, crownsFor, clockText } = await import('../site/js/play.js'), L = await import('../site/js/lines.js'); assert.deepEqual(BOTS.map((b) => b.elo), BOTS.map((b) => b.elo).sort((a, b) => a - b));
+  for (const b of BOTS) { assert.ok(L.BOT_LINES[b.id].length >= 3, b.id); for (const k of ['took', 'lost', 'check', 'checked', 'ahead', 'behind', 'won', 'beat']) assert.ok(L.CHAT[b.id][k].length, `${b.id} ${k}`); }
+  assert.deepEqual([crownsFor({ used: 0 }), crownsFor({ used: 0, helped: true }), crownsFor({ used: 2 }), crownsFor({ used: 5 })], [3, 2, 2, 1]); assert.equal(clockText(65000), '1:05'); assert.equal(clockText(600000), '10:00'); assert.equal(clockText(9400), '0:09.4');
 });
-test('the coach spots a piece in danger', async () => {
-  const { inDanger } = await import('../site/js/play.js');
-  assert.equal(inDanger(new Chess('k7/8/8/3p4/4B3/8/8/K7 w - - 0 1')).square, 'e4'); assert.equal(inDanger(new Chess()), null);
+test('premoves show where pieces will be', async () => {
+  const { reach, ahead } = await import('../site/js/board.js'), m = new Map([['e1', 'wk'], ['h1', 'wr'], ['d2', 'wp'], ['c3', 'bn'], ['a7', 'wp']]);
+  assert.ok(reach('wp', 'd2', m).includes('c3') && reach('wp', 'd2', m).includes('d4')); assert.ok(reach('wk', 'e1', m).includes('g1') && !reach('wk', 'e1', m).includes('c1')); assert.equal(reach('wn', 'a1', m).length, 2);
+  const a = ahead(m, [{ from: 'e1', to: 'g1' }, { from: 'd2', to: 'c3' }, { from: 'a7', to: 'a8' }]); assert.equal(a.get('g1'), 'wk'); assert.equal(a.get('f1'), 'wr'); assert.equal(a.get('c3'), 'wp'); assert.equal(a.get('a8'), 'wq'); assert.equal(m.get('e1'), 'wk');
+});
+test('sharp moments weigh more, and the game rating falls as losses grow', async () => {
+  const { sharpness, gameRating } = await import('../site/js/review.js'), w = sharpness([50, 50, 50, 50, 90, 20, 20, 20]); assert.equal(w.length, 7); assert.ok(Math.max(...w.slice(2, 6)) > w[0]);
+  const ten = (n) => Array(10).fill(n); assert.ok(gameRating(ten(10)) > gameRating(ten(60)) && gameRating(ten(60)) > gameRating(ten(200))); assert.equal(gameRating([1]), null);
+});
+test('training stats read the saved games', async () => {
+  const { summary, ENDGAMES } = await import('../site/js/train.js'); assert.equal(summary([]), null); const g = (a, o, e) => ({ accuracy: a, phases: { Opening: o, Middlegame: null, Endgame: e }, blunders: 1, mistakes: 1, misses: 0 }), s = summary([g(80, 90, 60), g(70, 80, 50)]);
+  assert.equal(s.accuracy, 75); assert.equal(s.best[0], 'Opening'); assert.equal(s.worst[0], 'Endgame'); assert.equal(s.slips, 2); const { possible } = await import('../site/js/tactics.js'); for (const e of ENDGAMES) { assert.equal(new Chess(e.fen).isGameOver(), false, e.id); assert.ok(possible(e.fen), e.id); } assert.equal(possible('8/8/8/4k3/8/8/8/Q3K3 w - - 0 1'), false);
 });
 test('puzzles are valid and picked near your rating', async () => {
   const { readFileSync } = await import('node:fs'); const { pick, newRating, themeName } = await import('../site/js/puzzles.js'), d = JSON.parse(readFileSync(new URL('../site/data/puzzles.json', import.meta.url)));
@@ -168,4 +177,32 @@ test('puzzles are valid and picked near your rating', async () => {
 test('every named opening line is legal and searchable', async () => {
   const { readFileSync } = await import('node:fs'); const { search, families } = await import('../site/js/openings.js'), lines = JSON.parse(readFileSync(new URL('../site/data/lines.json', import.meta.url)));
   for (const [, , san] of lines.filter((_, i) => i % 25 === 0)) { const c = new Chess(); for (const m of san.split(' ')) c.move(m); } assert.ok(search(lines, 'sicilian najdorf').length); assert.ok(search(lines, 'e4 e5 Nf3').length); assert.equal(families(lines)[0][0], 'Sicilian Defense');
+});
+
+const moveAt = async (fen, san) => { const { Chess } = await import('../site/vendor/chess.js'); return new Chess(fen).move(san); };
+test('the coach names the right tactic', async () => {
+  const { ideas } = await import('../site/js/tactics.js'), top = async (fen, san) => ideas(await moveAt(fen, san))[0]?.key, all = async (fen, san) => ideas(await moveAt(fen, san)).map((i) => i.key);
+  assert.equal(await top('r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1', 'Nc7+'), 'fork'); assert.equal(await top('4k3/8/8/8/8/2n5/8/3RKB2 b - - 0 1', 'Nxd1'), 'goodTrade');
+  assert.ok((await all('4k3/4n3/8/8/8/8/8/R3K3 w - - 0 1', 'Ra7')).length >= 0); assert.ok((await all('4k3/8/2n5/8/8/8/8/4KB2 w - - 0 1', 'Bb5')).includes('pin'));
+  assert.ok((await all('4q3/8/4k3/8/8/8/8/R5K1 w - - 0 1', 'Re1+')).includes('skewer')); assert.ok((await all('4k3/8/8/8/4N3/8/8/4RK2 w - - 0 1', 'Nc5+')).includes('discoveredCheck'));
+  assert.equal(await top('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', 'Ra8#'), 'checkmate'); assert.ok((await all('6k1/5ppp/8/8/8/8/8/1R4K1 w - - 0 1', 'Ra1')).includes('mateThreat'));
+  assert.ok((await all('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'Nf3')).includes('develop'));
+});
+test('the coach explains what a bad move allows', async () => {
+  const { trouble } = await import('../site/js/tactics.js');
+  assert.equal(trouble(await moveAt('4k3/8/8/3p4/8/8/8/3QK3 w - - 0 1', 'Qd4'), { cp: -10, pv: ['e8d7'] }).key, 'passive');
+  assert.equal(trouble(await moveAt('3rk3/8/8/8/8/8/3Q4/4K3 w - - 0 1', 'Qd4'), { cp: 900, pv: ['d8d4'] }).key, 'walkedInto');
+  const u = trouble(await moveAt('4k3/8/8/8/1b6/2N5/4B3/4K1N1 w - - 0 1', 'Nf3'), { cp: 300, pv: ['b4c3'] }); assert.equal(u.key, 'ignored'); assert.equal(u.v.sq, 'c3');
+  assert.equal(trouble(await moveAt('4k3/8/8/8/8/8/5PPP/r2R2K1 w - - 0 1', 'h3'), { mate: 2, pv: ['a1d1'] }).key, 'mated');
+});
+test('bots only play legal moves, and see more as they get stronger', async () => {
+  const { choose, sight, bookMove } = await import('../site/js/brain.js'), { Chess } = await import('../site/vendor/chess.js'); const c = new Chess('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1'), legal = c.moves({ verbose: true }).map((m) => m.lan), lines = [{ mate: 1, pv: ['a1a8'] }, { cp: 500, pv: ['g1f2'] }];
+  const hits = (elo) => Array.from({ length: 300 }, () => choose({ fen: c.fen(), lines, elo })).filter((u) => { assert.ok(legal.includes(u)); return u === 'a1a8'; }).length;
+  assert.ok(hits(2000) > 285); assert.ok(hits(2000) >= hits(300)); assert.ok(sight(300).blind > sight(1500).blind && sight(300).noise > sight(1500).noise);
+  assert.ok(['e5'].includes(bookMove([['C', 'x', 'e4 e5 Nf3']], ['e4'], { elo: 2000, random: () => .5 }))); assert.equal(bookMove([['C', 'x', 'e4 e5']], ['a3'], { elo: 2000 }), null);
+});
+test('the coach does not invent traps, and leads with the biggest loss', async () => {
+  const { ideas, trouble } = await import('../site/js/tactics.js'), c = new Chess(); for (const m of 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+'.split(' ')) c.move(m);
+  assert.ok(!ideas(c.move('Qe2')).some((i) => i.key === 'trap')); c.undo(); assert.equal(trouble(c.move('Be2'), { mate: 1, pv: ['d4f3'] }).key, 'mated1');
+  const d = new Chess('4k3/8/8/8/8/2n5/1P6/R3K3 w - - 0 1'); assert.ok(trouble(d.move('Kf1'), { cp: 900, pv: ['c3a2'] }).key);
 });

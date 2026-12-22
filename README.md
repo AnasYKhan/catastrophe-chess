@@ -5,6 +5,10 @@ A free chess game reviewer that runs entirely in the browser, hosted by a judgme
 - Load a game from Chess.com or Lichess by username, or paste a PGN.
 - Every move gets a rating, from brilliant to blunder, plus accuracy by phase and key moments.
 - Move any piece for either side at any point to ask "what if?".
+- Go back over your mistakes and find the better move, or play on from any position against a bot.
+- Play twelve cat bots from 250 to full strength, as either colour, with clocks, premoves and an optional coach.
+- Practise puzzles, openings, endgames and coordinates.
+- Bot ratings and the one-game rating in a review are estimates, not official ratings.
 - The ratings are this project's own rules on top of Stockfish, so they will not always match other sites.
 
 Run it: `python3 -m http.server 8123 --directory site`, then open http://localhost:8123.

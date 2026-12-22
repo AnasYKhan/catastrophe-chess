@@ -1,8 +1,7 @@
 // The cat: what it says about a move (the lines are in lines.js), and the squash-and-spring picture swap.
 import { Chess } from '../vendor/chess.js';
-import { VALUE, captureGain } from './review.js';
+import { ideas, trouble, follow, haul, play, NAME } from './tactics.js';
 import { LINES, MOMENTS, FACTS, SAY, fresh, fill } from './lines.js';
-const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 export function toSan(fen, moves, count = 1) {
   const c = new Chess(fen), out = [];
   for (const u of moves.slice(0, count)) { try { out.push(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san); } catch { break; } }
@@ -20,20 +19,33 @@ export function moment({ move, rating, ply = 99, earlier = [] }) {
   return null;
 }
 const RARE = ['promote', 'queenTrade', 'tookQueen', 'again', 'streak', 'kingWalk'];
-export function comment({ move, rating, after, ply, earlier }, random = Math.random) {
-  const c = new Chess(move.after), label = rating.label, bad = BAD.includes(label), reply = after?.[0], fact = (k, v) => fill(fresh(FACTS[k]), v);
+const TACTIC = ['checkmate', 'fork', 'skewer', 'pin', 'discovered', 'discoveredCheck', 'free', 'goodTrade', 'mateThreat', 'trap'];
+// The most useful true thing to say about the engine's move, or null.
+export function whyBest(fen, line) {
+  const m = line && play(fen, line.pv[0]); if (!m) return null; const best = ideas(m)[0], f = follow(fen, line.pv), v = { ...best?.v, m: best?.key === 'mateThreat' ? m.san : m.san };
+  if (best?.key === 'checkmate') return { key: 'checkmate', v: { m: m.san }, move: m, show: [] }; if (line.mate === 1) return { key: 'checkmate', v: { m: m.san }, move: m, show: [] }; if (line.mate > 0) return { key: 'mating', v: { m: m.san, n: line.mate }, move: m, show: [] };
+  if (best && (TACTIC.includes(best.key) || best.key === 'save')) return { key: best.key, v, move: m, show: best.show };
+  if (f.gain >= 2 && haul(f)) return { key: 'wins', v: { m: m.san, w: haul(f) }, move: m, show: [] }; return best ? { key: best.key, v, move: m, show: best.show } : { key: null, v: { m: m.san }, move: m, show: [] };
+}
+// Everything known about a move, for the words and for the "Show me why" button.
+export function explain({ move, rating, after, before }) {
+  const reply = after?.[0], out = { trouble: null, best: null, idea: null, reply };
+  if (BAD.includes(rating.label)) { out.trouble = trouble(move, reply); out.best = whyBest(move.before, before?.[0]?.pv[0] === rating.best ? before[0] : { pv: [rating.best], cp: 0 }); } else out.idea = ideas(move)[0] ?? null;
+  return out;
+}
+export function comment({ move, rating, after, before, ply, earlier }, random = Math.random) {
+  const c = new Chess(move.after), label = rating.label, reply = after?.[0], has = (k) => k in FACTS, fact = (k, v) => fill(fresh(FACTS[k]), v);
   if (c.isCheckmate()) return fresh(SAY.mateNow); if (c.isDraw()) return fresh(SAY.drawNow);
-  const m = moment({ move, rating, ply, earlier }), out = [fresh(m && (RARE.includes(m) || random() < .6) ? MOMENTS[m] : LINES[label])];
-  const loose = c.board().flat().filter((p) => p && p.color === move.color && p.type !== 'k').map((p) => [captureGain(c, p.square), p]).sort((a, b) => b[0] - a[0])[0];
-  const hanging = loose?.[0] >= 1 && reply?.pv[0]?.slice(2, 4) === loose[1].square ? { p: NAME[loose[1].type], sq: loose[1].square } : null, next = reply && toSan(move.after, reply.pv)[0];
-  if (bad) {
-    if (reply?.mate > 0) out.push(fact('mated', { n: reply.mate })); else if (hanging) out.push(fact('hangs', hanging));
-    const b = toSan(move.before, [rating.best])[0]; if (b) out.push(fact('better', { m: b }));
-  } else if (label === 'tricky') { if (FACTS[rating.kind]) out.push(fact(rating.kind)); }
-  else if (reply?.mate < 0) out.push(fact('mating', { n: -reply.mate }));
-  else if (label === 'brilliant') { if (hanging) out.push(fact('bait', hanging)); }
-  else if (VALUE[move.captured] >= 3 && move.captured !== 'q' && random() < .6) out.push(fact('takes', { p: NAME[move.captured], sq: move.to }));
-  else if (next && !['book', 'forced'].includes(label) && random() < .3) out.push(fact('expect', { m: next }));
+  const m = moment({ move, rating, ply, earlier }), out = [fresh(m && (RARE.includes(m) || random() < .6) ? MOMENTS[m] : LINES[label])], why = explain({ move, rating, after, before });
+  if (BAD.includes(label)) {
+    const t = why.trouble, b = why.best; if (t?.key && (t.key !== 'passive' || label !== 'miss') && !(label === 'miss' && b?.key && TACTIC.concat('wins', 'mating').includes(b.key) && t.key === 'loses')) out.push(fact(t.key, t.v));
+    if (b) out.push(b.key && has(`b_${b.key}`) ? fact(`b_${b.key}`, b.v) : fact('better', b.v));
+  } else if (label === 'tricky') { if (has(rating.kind)) out.push(fact(rating.kind)); }
+  else if (label === 'brilliant') { const hit = reply && play(move.after, reply.pv[0]); if (hit?.captured) out.push(fact('bait', { a: NAME[hit.captured], sq: hit.to })); else if (why.idea && has(`g_${why.idea.key}`)) out.push(fact(`g_${why.idea.key}`, why.idea.v)); }
+  else if (reply?.mate < 0) out.push(fact('g_mating', { n: -reply.mate }));
+  else if (!['book', 'forced'].includes(label)) {
+    const i = why.idea, next = reply && toSan(move.after, reply.pv)[0]; if (i && has(`g_${i.key}`) && !(m === 'castle') && (i.weight >= 30 || random() < .55)) out.push(fact(`g_${i.key}`, i.v)); else if (next && random() < .22) out.push(fact('expect', { m: next }));
+  }
   return out.join(' ');
 }
 // Later folders win: open-licence cats, then cats used with permission, then private ones (cats-local/, git-ignored).
