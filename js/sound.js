@@ -22,10 +22,12 @@ export class Sound {
   // One longer clip at a time; it stops as soon as you move on.
   async clip(file) {
     this.stopClip(); if (!this.on) return; const turn = this.clipTurn; await this.wake();
-    const b = await (this.long ??= {})[file] ?? await (this.long[file] = fetch(`sounds/${file}`).then((r) => r.arrayBuffer()).then((a) => this.ctx.decodeAudioData(a)).catch(() => null));
+    const bytes = await this.preload(file), b = bytes && ((this.decoded ??= {})[file] ??= await this.ctx.decodeAudioData(bytes.slice(0)).catch(() => null));
     if (!b || turn !== this.clipTurn || !this.on) return;
     const src = this.clipNode = this.ctx.createBufferSource(), gain = this.ctx.createGain(); src.buffer = b; gain.gain.value = 1.3; src.connect(gain).connect(this.ctx.destination); src.start(); this.played = file;
   }
+  // Fetches a long clip ahead of time so it lands on the move.
+  preload(file) { return ((this.long ??= {})[file] ??= fetch(`sounds/${file}`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => { delete this.long[file]; return null; })); }
   stopClip() { this.clipTurn = (this.clipTurn ?? 0) + 1; try { this.clipNode?.stop(); } catch {} this.clipNode = null; }
   async play(kind) {
     if (!this.on || !MIX[kind]) return; await this.wake();
