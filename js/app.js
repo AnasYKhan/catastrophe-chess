@@ -4,7 +4,8 @@ import { rateMove, settle, gameAccuracy, winChance } from './review.js';
 import { Board } from './board.js';
 import { pieceSvg } from './pieces.js';
 import { icon, LABELS } from './icons.js';
-import { Cat, quip, explain, toSan, pictures } from './host.js';
+import { Cat, comment, toSan, pictures } from './host.js';
+import { say } from './lines.js';
 import { gameSource } from './games.js';
 import { Sound, moveSound } from './sound.js';
 import { findFriend, findEffect } from './friends.js';
@@ -56,7 +57,7 @@ function promote(color) {
 }
 function go(i) { s.at = Math.max(0, Math.min(s.game.length, i)); s.extra = []; s.extraRatings = []; render(true); }
 function back() { if (s.extra.length) { s.extra.pop(); s.extraRatings.length = s.extra.length; render(true); } else go(s.at - 1); }
-function talk(mood, title, text, aloud) { cat.show(mood); $('verdict').style.removeProperty('--tone'); $('verdict').textContent = title; $('speech').textContent = text; if (aloud && text) voice.say(text); }
+function talk(mood, title, text, aloud) { cat.show(mood); $('verdict').style.removeProperty('--tone'); $('verdict').textContent = title; $('speech').textContent = text; if (aloud && text) voice.say(text); else voice.skip(text); }
 function showEval(line, f) {
   let w = 50, t = '0.0'; const c = new Chess(f);
   if (c.isCheckmate()) { w = c.turn() === 'w' ? 0 : 100; t = '#'; }
@@ -82,10 +83,10 @@ async function render(aloud) {
   followMove();
   names(); drawGraph(); board.mark(last);
   let r = extra ? s.extraRatings[s.extra.length - 1] : s.ratings[s.at - 1];
-  if (!last && friend?.line) talk(friend.mood, 'Oh. It is you.', friend.line, aloud);
-  else if (!last) talk('idle', 'Well, well.', 'Step through the game, or move any piece for either side. I will be watching.', aloud);
+  if (!last && friend?.line) talk(friend.mood, "Oh. It's you.", friend.line, aloud);
+  else if (!last) talk('idle', 'Well, well.', say('hello'), aloud);
   else if (r) verdict(r, last, aloud);
-  else talk('idle', last.san, 'Let me look at that.', false);
+  else talk('idle', last.san, say('looking'), false);
   if (last && !r) {
     const before = await look(live, last.before, { depth: 14, multipv: 2, signal: ctl.signal }); if (!before || ctl.signal.aborted) return;
     const after = await look(live, f, { depth: 14, multipv: 2, signal: ctl.signal }); if (!after || ctl.signal.aborted) return;
@@ -103,18 +104,20 @@ async function render(aloud) {
   }));
 }
 const hint = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), color: 'var(--best)' });
-const lineFor = (r, move, n) => `${quip(r.label, n + move.to.charCodeAt(0))} ${explain({ move, rating: r, after: r.after })}`.trim();
+// A move keeps its line once it has one, so what was prepared ahead is what gets said.
+const said = new WeakMap();
+const lineFor = (r, move, n, ratings = []) => said.get(r) ?? said.set(r, comment({ move, rating: r, after: r.after, ply: n, earlier: [n - 3, n - 5, n - 7].map((i) => ratings[i]?.label) })).get(r);
 function verdict(r, move, aloud) {
   board.mark(move, r.label, aloud); const badge = icon(r.label);
   if (!['best', 'great', 'brilliant', 'book', 'forced'].includes(r.label) && r.best !== move.lan) board.guide([hint(r.best)]);
   const mogged = !!board.stamped; if (aloud && !mogged && ['brilliant', 'tricky', 'great', 'blunder'].includes(r.label)) sound.play(r.label);
-  const text = lineFor(r, move, path().length);
+  const text = lineFor(r, move, path().length, [...s.ratings.slice(0, s.at), ...s.extraRatings]);
   talk(new Chess(move.after).isCheckmate() ? 'dance' : r.label, `${move.san} · ${r.label}`, text, aloud && !mogged); if (mogged) voice.stop();
   $('verdict').insertAdjacentHTML('afterbegin', badge); $('verdict').style.setProperty('--tone', `var(--${r.label})`);
-  if (aloud && !s.extra.length && s.ratings[s.at]) voice.prepare(lineFor(s.ratings[s.at], s.game[s.at], s.at + 1));
+  if (aloud && !s.extra.length && s.ratings[s.at]) voice.prepare(lineFor(s.ratings[s.at], s.game[s.at], s.at + 1, s.ratings));
   const bad = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(r.label); $('retry').hidden = $('showbest').hidden = !bad;
   $('showbest').onclick = () => { board.set(new Chess(move.before)); board.mark(null); board.guide([hint(r.best)]); setTimeout(() => { if (fen() === move.after) { board.set(new Chess(move.after), move); board.mark(move, r.label, false); if (r.best !== move.lan) board.guide([hint(r.best)]); } }, 1800); };
-  $('retry').onclick = () => { if (s.extra.length) { s.extra.pop(); s.extraRatings.length = s.extra.length; } else s.at--; render(false); talk('wet', 'Again, then.', 'Find something better. I have all night.', true); };
+  $('retry').onclick = () => { if (s.extra.length) { s.extra.pop(); s.extraRatings.length = s.extra.length; } else s.at--; render(false); talk('wet', 'Again, then.', say('retry'), true); };
 }
 function drawGraph() {
   const g = $('graph'), n = s.game.length; if (!n) return;
@@ -214,7 +217,9 @@ $('find').onclick = find; $('user').onkeydown = (e) => { if (e.key === 'Enter') 
 $('usePgn').onclick = () => start($('pgn').value); $('site').onchange = () => { if ($('user').value.trim()) find(); };
 $('flip').onclick = () => { board.flip(); if (mode === 'review') { names(); render(false); } else modes[mode].redraw(); }; $('backgame').onclick = () => go(s.at);
 let timer = null;
-const autoplay = (on = !timer) => { clearInterval(timer); timer = on ? setInterval(() => (s.extra.length || s.at >= s.game.length ? autoplay(false) : go(s.at + 1)), 1400) : null; $('play').classList.toggle('on', !!timer); $('play').setAttribute('aria-label', timer ? 'Pause' : 'Play'); };
+// Plays on every 1.4 seconds, or once the cat has finished talking.
+let movedAt = 0;
+const autoplay = (on = !timer) => { clearInterval(timer); movedAt = performance.now(); timer = on ? setInterval(() => { const t = performance.now() - movedAt; if (t < 1400 || (voice.talking && t < 20000)) return; if (s.extra.length || s.at >= s.game.length) return autoplay(false); movedAt = performance.now(); go(s.at + 1); }, 100) : null; $('play').classList.toggle('on', !!timer); $('play').setAttribute('aria-label', timer ? 'Pause' : 'Play'); };
 $('play').onclick = () => autoplay();
 document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { document.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b)); for (const t of ['overview', 'movelist']) $(t).hidden = t !== b.dataset.tab; followMove(); }; });
 $('soundOn').checked = sound.on; $('soundOn').onchange = (e) => sound.toggle(e.target.checked); addEventListener('pointerdown', () => sound.wake(), { once: true });
@@ -224,10 +229,10 @@ document.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => mode
 addEventListener('keydown', (e) => { if (document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const a = { ArrowLeft: 'prev', ArrowRight: 'next', Home: 'first', End: 'last' }[e.key]; if (a) { e.preventDefault(); (mode === 'review' ? nav : modes[mode].nav)[a]?.(); } else if (e.key === ' ' && mode === 'review' && e.target.tagName !== 'BUTTON') { e.preventDefault(); autoplay(); } else if (e.key === 'f' && !e.metaKey && !e.ctrlKey) $('flip').click(); });
 $('graph').parentElement.onclick = (e) => { const b = $('graph').getBoundingClientRect(); if (s.game.length) go(Math.round((e.clientX - b.left) / b.width * s.game.length)); };
 for (const [kind, title] of [['small', 'Quick to load (13 MB)'], ['large', 'Bigger download (90 MB)']]) { const g = make('optgroup', '', { label: title }); g.append(...VOICES[kind].map(([v, n]) => make('option', n, { value: v }))); $('voicePick').append(g); }
-$('voicePick').value = voice.voice; const hear = () => voice.say(s.game.length ? $('speech').textContent : 'Well, well. I will be watching.');
+$('voicePick').value = voice.voice; const hear = () => voice.say(s.game.length ? $('speech').textContent : say('test'));
 $('voicePick').onchange = (e) => { voice.pickVoice(e.target.value); hear(); }; $('voiceOn').onchange = (e) => { voice.enable(e.target.checked); if (e.target.checked) hear(); };
 // Load early for people who use the voice, or as soon as someone opens Settings.
-if (localStorage.voice === 'on') { $('voiceOn').checked = true; voice.on = true; voice.warm(); addEventListener('pointerdown', () => voice.wake(), { once: true }); }
+if (localStorage.voice === 'on') { $('voiceOn').checked = true; voice.on = true; voice.warm(); for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => voice.wake(), { once: true }); }
 // On wide screens Settings opens beside the sidebar.
 $('settings').addEventListener('beforetoggle', () => { const r = document.querySelector('.rail').getBoundingClientRect(); $('settings').style.inset = innerWidth > 900 ? `auto auto ${Math.max(12, innerHeight - r.bottom)}px ${r.right + 10}px` : ''; });
 $('settings').addEventListener('toggle', (e) => { if (e.newState === 'open' && !VOICES.large.some(([v]) => v === voice.voice)) voice.warm(); });
@@ -242,7 +247,7 @@ function enter(next, open = true) {
   if (next !== 'review') return modes[next].enter(); board.flip(!!s.me && s.headers.Black?.toLowerCase() === s.me.toLowerCase()); names(); render(false); if (open && !s.game.length) openLoader();
 }
 const ctx = (name) => ({ $, make, board, talk, sound, voice, moveSound, promote, players, showEval, hint, rate, openings: () => openings, active: () => mode === name, picture: (m) => pictures(m)[0], cached: (f) => cache.get(f)?.lines[0], look: (f, opts) => look(live, f, opts), foe: () => (foe ??= new Engine()), review: (pgn, me) => start(pgn, me),
-  say: (r, m, n) => { talk(r.label, `${m.san} · ${r.label}`, lineFor(r, m, n), true); $('verdict').insertAdjacentHTML('afterbegin', icon(r.label)); $('verdict').style.setProperty('--tone', `var(--${r.label})`); } });
+  say: (r, m, n, ratings) => { talk(r.label, `${m.san} · ${r.label}`, lineFor(r, m, n, ratings), true); $('verdict').insertAdjacentHTML('afterbegin', icon(r.label)); $('verdict').style.setProperty('--tone', `var(--${r.label})`); } });
 Object.assign(modes, { play: playMode(ctx('play')), puzzles: puzzleMode(ctx('puzzles')), openings: openingMode(ctx('openings')) });
 document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { if (b.dataset.mode !== mode) enter(b.dataset.mode); }; });
 $('newgame').onclick = () => { if (mode !== 'review') enter('review', false); openLoader(); };

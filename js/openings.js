@@ -1,6 +1,6 @@
 // Openings: browse 3,800 named lines, see what masters play from any position, and practise a line.
 import { Chess } from '../vendor/chess.js';
-export const LINES = ['Pick an opening, or just move the pieces.', 'You have left the book. Good luck.', 'That is the book move.', 'Not the line. Look at the arrow.', 'You know this one now. I am almost proud.', 'Your turn. Play the next book move.'];
+import { say } from './lines.js';
 const key = (fen) => fen.split(' ').slice(0, 3).join(' '), START = new Chess().fen();
 export const search = (lines, text, max = 60) => { const words = text.toLowerCase().split(/\s+/).filter(Boolean); return lines.filter(([eco, name, san]) => { const h = `${eco} ${name} ${san}`.toLowerCase(); return words.every((w) => h.includes(w)); }).slice(0, max); };
 export const families = (lines) => { const n = new Map(); for (const [, name] of lines) { const f = name.split(':')[0]; n.set(f, (n.get(f) ?? 0) + 1); } return [...n].sort((a, b) => b[1] - a[1]); };
@@ -16,7 +16,7 @@ export function openingMode(x) {
     const d = stats.get(f); if (d?.moves?.length) { const legal = c.moves({ verbose: true }), seen = d.moves.map((m) => ({ ...m, move: legal.find((l) => l.san === m.san) })).filter((m) => m.move).map((m) => ({ san: m.san, lan: m.move.lan, name: names()[key(m.move.after)], n: m.white + m.draws + m.black, w: m.white, d: m.draws, b: m.black })); rows([...seen, ...book.filter((b) => !seen.some((s) => s.san === b.san))], d.white + d.draws + d.black); }
   }
   function rows(list, total) {
-    $('opnext').replaceChildren(...(list.length ? [make('p', total ? `What masters play here (${total.toLocaleString()} games)` : 'Book moves', { className: 'cap' })] : [make('p', LINES[1], { className: 'cap' })]), ...list.map((m) => { const b = make('button', '', { onclick: () => push(m.lan) }); b.append(make('b', m.san), make('span', m.name || '')); if (m.n) { const bar = make('i', '', { className: 'wdl', title: `White wins ${Math.round(m.w / m.n * 100)}%, draws ${Math.round(m.d / m.n * 100)}%, Black wins ${Math.round(m.b / m.n * 100)}%` }); for (const k of 'wdb') { const s = make('u', m[k] / m.n > .16 ? `${Math.round(m[k] / m.n * 100)}%` : '', { className: k }); s.style.flex = m[k] / m.n; bar.append(s); } b.append(make('small', m.n / total < .005 ? '<1%' : `${Math.round(m.n / total * 100)}%`), bar); } return b; }));
+    $('opnext').replaceChildren(...(list.length ? [make('p', total ? `What masters play here (${total.toLocaleString()} games)` : 'Book moves', { className: 'cap' })] : [make('p', "You're off the map now. No book moves from here.", { className: 'cap' })]), ...list.map((m) => { const b = make('button', '', { onclick: () => push(m.lan) }); b.append(make('b', m.san), make('span', m.name || '')); if (m.n) { const bar = make('i', '', { className: 'wdl', title: `White wins ${Math.round(m.w / m.n * 100)}%, draws ${Math.round(m.d / m.n * 100)}%, Black wins ${Math.round(m.b / m.n * 100)}%` }); for (const k of 'wdb') { const s = make('u', m[k] / m.n > .16 ? `${Math.round(m[k] / m.n * 100)}%` : '', { className: k }); s.style.flex = m[k] / m.n; bar.append(s); } b.append(make('small', m.n / total < .005 ? '<1%' : `${Math.round(m.n / total * 100)}%`), bar); } return b; }));
   }
   function push(u) { const c = new Chess(fen()), m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); o.moves = [...o.moves.slice(0, o.at), m]; o.at++; draw(true); return m; }
   function open(san) { const c = new Chess(); for (const m of san.split(' ')) c.move(m); o.moves = c.history({ verbose: true }); o.at = o.moves.length; draw(true); const box = $('opname').closest('.scroll'); box.scrollTop = 0; talk('book', nameAt(o.at) ?? 'Opening', '', false); }
@@ -25,18 +25,18 @@ export function openingMode(x) {
     const hits = search(lines, text); box.replaceChildren(make('p', hits.length ? `${hits.length === 60 ? 'First 60' : hits.length} matching lines` : 'Nothing matches that.', { className: 'cap' }), ...hits.map(([eco, name, san]) => { const b = make('button', '', { onclick: () => open(san) }); b.append(make('b', name), make('small', `${eco} · ${san}`)); return b; }));
   }
   // Practice: replay the line on the board, with you playing the side at the bottom.
-  function drill() { o.drill = { line: o.moves.slice(0, o.at).map((m) => m.lan), side: board.flipped ? 'b' : 'w', slips: 0 }; o.moves = []; o.at = 0; draw(false); talk('book', 'Practice', LINES[5], true); reply(); }
-  function reply() { const d = o.drill, c = new Chess(fen()); if (!d) return; if (o.at >= d.line.length) { o.drill = null; draw(false); sound.play('brilliant'); return talk('brilliant', d.slips ? `Finished, ${d.slips} slip${d.slips > 1 ? 's' : ''}` : 'Perfect', LINES[4], true); } if (c.turn() !== d.side) setTimeout(() => { if (o.drill === d && x.active()) { push(d.line[o.at]); reply(); } }, 480); }
+  function drill() { o.drill = { line: o.moves.slice(0, o.at).map((m) => m.lan), side: board.flipped ? 'b' : 'w', slips: 0 }; o.moves = []; o.at = 0; draw(false); talk('book', 'Practice', say('drill'), true); reply(); }
+  function reply() { const d = o.drill, c = new Chess(fen()); if (!d) return; if (o.at >= d.line.length) { o.drill = null; draw(false); sound.play('brilliant'); return talk('brilliant', d.slips ? `Finished, ${d.slips} slip${d.slips > 1 ? 's' : ''}` : 'Perfect', say('learned'), true); } if (c.turn() !== d.side) setTimeout(() => { if (o.drill === d && x.active()) { push(d.line[o.at]); reply(); } }, 480); }
   $('opsearch').oninput = (e) => show(e.target.value); $('opdrill').onclick = drill; $('opstop').onclick = () => { o.drill = null; draw(false); }; $('opreset').onclick = () => { o.drill = null; o.moves = []; o.at = 0; draw(false); };
   const step = (i) => { if (o.drill) return; o.at = Math.max(0, Math.min(o.moves.length, i)); draw(true); };
   return {
     legal: (sq) => { const c = new Chess(fen()); return o.drill && c.turn() !== o.drill.side ? [] : c.moves({ square: sq, verbose: true }).map((m) => m.to); },
     async onMove(from, to) {
       const c = new Chess(fen()), opts = c.moves({ square: from, verbose: true }).filter((m) => m.to === to), promotion = opts.length > 1 ? await x.promote(c.turn()) : opts[0].promotion; if (opts.length > 1 && !promotion) return false; const u = from + to + (promotion ?? '');
-      if (!o.drill) return void push(u); const want = o.drill.line[o.at]; if (u !== want) { o.drill.slips++; sound.play('blunder'); talk('mistake', 'Not this line', LINES[3], true); board.guide([x.hint(want)]); return false; }
-      const m = push(u); board.mark(m, 'book', true); talk('book', m.san, LINES[2], false); reply();
+      if (!o.drill) return void push(u); const want = o.drill.line[o.at]; if (u !== want) { o.drill.slips++; sound.play('blunder'); talk('mistake', 'Not this line', say('offLine'), true); board.guide([x.hint(want)]); return false; }
+      const m = push(u); board.mark(m, 'book', true); talk('book', m.san, say('bookMove'), false); reply();
     },
-    async enter() { board.flip(false); draw(false); talk('book', 'Openings', LINES[0], false); if (!lines) { lines = await fetch('data/lines.json').then((r) => r.json()).catch(() => []); show($('opsearch').value); } },
+    async enter() { board.flip(false); draw(false); talk('book', 'Openings', say('pickOpening'), false); if (!lines) { lines = await fetch('data/lines.json').then((r) => r.json()).catch(() => []); show($('opsearch').value); } },
     leave() { o.turn++; o.drill = null; }, redraw: () => draw(false), nav: { first: () => step(0), prev: () => step(o.at - 1), next: () => step(o.at + 1), last: () => step(o.moves.length) }, state: o,
   };
 }
