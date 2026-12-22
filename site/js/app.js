@@ -228,6 +228,8 @@ $('voicePick').value = voice.voice; const hear = () => voice.say(s.game.length ?
 $('voicePick').onchange = (e) => { voice.pickVoice(e.target.value); hear(); }; $('voiceOn').onchange = (e) => { voice.enable(e.target.checked); if (e.target.checked) hear(); };
 // Load early for people who use the voice, or as soon as someone opens Settings.
 if (localStorage.voice === 'on') { $('voiceOn').checked = true; voice.on = true; voice.warm(); addEventListener('pointerdown', () => voice.wake(), { once: true }); }
+// On wide screens Settings opens beside the sidebar.
+$('settings').addEventListener('beforetoggle', () => { const r = document.querySelector('.rail').getBoundingClientRect(); $('settings').style.inset = innerWidth > 900 ? `auto auto ${Math.max(12, innerHeight - r.bottom)}px ${r.right + 10}px` : ''; });
 $('settings').addEventListener('toggle', (e) => { if (e.newState === 'open' && !VOICES.large.some(([v]) => v === voice.voice)) voice.warm(); });
 fetch('cats/credits.json').then((r) => r.json()).then((list) => $('credits').replaceChildren(...list.map((c) => { const li = make('li'); li.append(make('a', c.title, { href: c.source, target: '_blank', rel: 'noopener' }), ` by ${c.author}, ${c.license}. ${c.changes}.`); return li; }))).catch(() => {});
 friends = await fetch('data/friends.json').then((r) => r.json()).catch(() => ({}));
