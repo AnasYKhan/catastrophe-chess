@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#302e2b">
+<title>Catastrophe Chess</title><meta name="robots" content="noindex">
+<link rel="icon" href="cats/idle.webp"><link rel="stylesheet" href="style.css">
+</head><body>
+<header><h1>Catastrophe <em>Chess</em></h1><div class="tools">
+<button id="flip" class="ghost" aria-label="Flip board"><svg class="ui" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 4 3.500 7.500M7 4l3.500 3.500M17 20V4m0 16 3.500-3.500M17 20l-3.500-3.500"/></svg><span>Flip</span></button>
+<button class="ghost" popovertarget="settings" aria-label="Settings"><svg class="ui" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9M15.500 4.500v5M8.500 14.500v5"/></svg><span>Settings</span></button>
+<button id="newgame" class="primary"><svg class="ui" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New review</span></button></div></header>
+<div id="settings" popover><h2>Settings</h2><label class="setting"><span><b>Sounds</b><small>Taps and chimes for each move</small></span><input type="checkbox" role="switch" id="soundOn"></label><label class="setting"><span><b>Voice</b><small>The cat reads its comments aloud</small></span><input type="checkbox" role="switch" id="voiceOn"></label>
+<label class="setting"><span><b>Voice style</b></span><select id="voicePick"></select></label>
+<p class="tip">Right-drag to draw an arrow, right-click to mark a square. Shift, Option and Command change the colour. Arrow keys step, Space plays, F flips.</p>
+<details><summary>Photo credits and licences</summary><ul id="credits"></ul><p>Other cat pictures are used with their owners' permission and may not be reused.</p><p>Pieces: <a href="https://commons.wikimedia.org/wiki/File:Chess_symbols.svg" target="_blank" rel="noopener">Chess symbols.svg</a> by Joaopaulo1511, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, split, scaled and recoloured.</p><p>Sounds: <a href="https://kenney.nl/assets/impact-sounds" target="_blank" rel="noopener">Impact Sounds</a> by Kenney (CC0).</p><p>Engine: Stockfish.js 19 (GPL-3.0). Rules: chess.js (BSD-2). Voices: Kitten TTS 2 Nano and Kokoro (both Apache-2.0), ONNX Runtime (MIT). Openings: lichess-org/chess-openings (CC0).</p></details></div>
+<main>
+<section class="table">
+  <div class="player" id="topPlayer"></div>
+  <div class="boardrow"><div id="evalbar" aria-label="Evaluation"><i></i><span></span></div><div id="board"></div></div>
+  <div class="player" id="bottomPlayer"></div>
+</section>
+<aside class="card">
+  <section class="host"><div id="cat"><img alt=""></div>
+    <div class="bubble"><b id="verdict"></b><p id="speech" aria-live="polite"></p>
+    <div class="row"><button id="retry" class="primary sm" hidden>Try again</button><button id="showbest" class="sm" hidden>Show best</button><button id="backgame" class="sm" hidden>Back to the game</button></div><small id="voiceState"></small></div>
+  </section>
+  <progress id="progress" max="1" value="0" hidden></progress>
+  <div class="tabs" role="tablist"><button role="tab" data-tab="overview" aria-selected="true">Overview</button><button role="tab" data-tab="movelist" aria-selected="false">Moves</button></div>
+  <div class="scroll">
+    <div id="overview"><div id="summary"><p class="empty">Load a game to see accuracy, ratings and key moments.</p></div></div>
+    <div id="movelist" hidden><p id="opening"></p><div id="whatif" hidden></div><div id="lines"></div><ol id="moves"></ol></div>
+  </div>
+  <footer><div class="graph"><svg id="graph" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Winning chances through the game"></svg><div id="dots"></div></div><nav><button data-go="first" aria-label="Start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5 9 12l9 7zM6 5v14"/></svg></button><button data-go="prev" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="m15 5-7 7 7 7"/></svg></button><button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button><button data-go="next" aria-label="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="m9 5 7 7-7 7"/></svg></button><button data-go="last" aria-label="End"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 5 9 7-9 7zM18 5v14"/></svg></button></nav></footer>
+</aside></main>
+<dialog id="loader"><form method="dialog"><h2>Start a review</h2><p class="muted">Pick a recent game by username, or paste one in.</p>
+  <div class="row"><select id="site" aria-label="Site"><option value="chesscom">Chess.com</option><option value="lichess">Lichess</option></select><input id="user" placeholder="Username" aria-label="Username" autocomplete="off"><button type="button" id="find" class="primary">Find games</button></div>
+  <ul id="games"></ul><button type="button" id="more" class="ghost sm" hidden>Load more games</button><div class="or"><span>or</span></div><label for="pgn">Paste a PGN</label><textarea id="pgn" rows="3" placeholder="1. e4 e5 2. Nf3"></textarea><p id="loadError" role="alert"></p>
+  <div class="row end"><button value="cancel" class="ghost">Close</button><button type="button" id="usePgn" class="primary">Review PGN</button></div></form></dialog>
+<dialog id="promo"><p>Promote to</p><div class="row"></div></dialog>
+<script src="js/isolate.js"></script><script type="module" src="js/app.js"></script></body></html>
