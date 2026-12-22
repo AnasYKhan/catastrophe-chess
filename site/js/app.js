@@ -166,7 +166,7 @@ const names = () => { if (mode === 'review') players(new Chess(fen()), s.headers
 async function load(pgn, me) {
   friend = await findFriend(me, friends);
   const c = new Chess(); c.loadPgn(pgn); const game = c.history({ verbose: true }); if (!game.length) throw new Error('There are no moves in that PGN.');
-  effect = await findEffect([c.getHeaders().White, c.getHeaders().Black], friends);
+  effect = await findEffect([c.getHeaders().White, c.getHeaders().Black], friends); if (effect === 'mogged') sound.preload('mogged.mp3');
   const run = ++s.run; Object.assign(s, { me, game, ratings: [], headers: c.getHeaders(), at: 0, extra: [], extraRatings: [], start: game[0].before }); cache.clear();
   if (mode !== 'review') await enter('review', false);
   board.flip(!!me && s.headers.Black?.toLowerCase() === me.toLowerCase()); names(); $('loader').close(); $('summary').replaceChildren(make('p', 'Reviewing every move', { className: 'empty' })); drawMoves(); render(false);
