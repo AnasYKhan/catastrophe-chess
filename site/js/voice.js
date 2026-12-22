@@ -14,8 +14,10 @@ export const speakable = (t) => t.replace(/O-O-O[+#]?/g, 'castling long').replac
     return [p ? PIECE[p] : d ? `${d} pawn` : 'pawn', x ? 'takes' : p ? 'to' : '', sq.split('').join(' '), pr ? `becoming a ${PIECE[pr[1]]}` : '', c === '#' ? 'checkmate' : c ? 'check' : ''].filter(Boolean).join(' ');
   });
 export const sentences = (t) => t.split(/(?<=[.!?])\s+/).filter(Boolean);
+// Short sentences are spoken in one breath, which sounds far less choppy than one clip each.
+export const chunks = (t, max = 110) => sentences(t).reduce((out, s) => { if (out.length && out.at(-1).length + s.length < max) out[out.length - 1] += ` ${s}`; else out.push(s); return out; }, []);
 export class Voice {
-  constructor(onState) { Object.assign(this, { onState, on: false, voice: known(localStorage.voicePick) ? localStorage.voicePick : 'iris', cache: new Map(), jobs: [], playing: null, pending: '', engines: {} }); }
+  constructor(onState) { Object.assign(this, { onState, on: false, voice: known(localStorage.voicePick) ? localStorage.voicePick : 'iris', cache: new Map(), jobs: [], script: [], next: null, started: false, playing: null, pending: '', engines: {} }); }
   key(text) { return `${this.voice}|${text}`; }
   get engine() { return this.engines[engineOf(this.voice)]; }
   get ready() { return !!this.engine?.ready; }
@@ -30,7 +32,7 @@ export class Voice {
     e.worker.onmessage = ({ data }) => {
       if (data.progress) return tell(e.status = data.progress < 100 ? `Loading the voice ${Math.round(data.progress)}%` : 'Waking the voice');
       if (data.ready) { e.ready = true; e.status = ''; tell(''); if (this.engine === e && this.on) { if (this.pending) this.say(this.pending); else this.work(); } return; }
-      e.busy = false; if (data.error) return fail(data.error);
+      e.busy = false; if (data.error) { this.stop(); return fail(data.error); }
       if (data.audio) { this.cache.set(data.id, data); if (this.cache.size > 200) this.cache.delete(this.cache.keys().next().value); }
       this.work(); this.pump();
     };
@@ -40,7 +42,7 @@ export class Voice {
     this.on = on; localStorage.voice = on ? 'on' : 'off'; if (!on) { this.stop(); return this.onState(''); }
     this.wake(); this.warm(); this.onState(this.engine?.status ?? '');
   }
-  wake() { this.ctx ??= new AudioContext(); if (this.ctx.state === 'suspended') this.ctx.resume(); }
+  wake() { this.ctx ??= new AudioContext(); if (this.ctx.state === 'running') this.pump(); else this.ctx.resume().then(() => this.pump()).catch(() => {}); }
   pickVoice(v) { this.stop(); this.voice = localStorage.voicePick = v; if (this.on) this.enable(true); }
   // One sentence is generated at a time; what is being said now goes before lines prepared for later.
   work() {
@@ -49,20 +51,30 @@ export class Voice {
     if (!job) return;
     this.engine.busy = true; this.engine.worker.postMessage(job);
   }
-  order(text) { return sentences(text).map((t) => ({ id: this.key(t), text: speakable(t), voice: this.voice, speed: engineOf(this.voice) === 'large' ? .85 : .92 })); }
+  order(text) { return chunks(text).map((t) => ({ id: this.key(t), text: speakable(t), voice: this.voice, speed: engineOf(this.voice) === 'large' ? .85 : .92 })); }
+  // A line that has started is always finished. Only the newest line waits behind it, so the cat never falls behind the board.
   say(text) {
     this.pending = text; if (!this.on) return;
-    this.stop(); if (!this.ready) return;
-    const jobs = this.order(text); this.script = jobs.map((j) => j.id); this.jobs = jobs; this.work(); this.pump();
+    if (!this.ready) return; const line = this.order(text);
+    if (this.started) this.next = line; else { this.script = line; this.next = null; }
+    this.jobs = [...this.script, ...(this.next ?? [])]; this.work(); this.pump();
+  }
+  // True while a line is being said or is about to be.
+  get talking() { return !!(this.on && this.ready && (this.playing || this.script.length || this.next)); }
+  // The moment has passed: drop any line still waiting, unless it's this one, but let the current one finish.
+  skip(text) {
+    if (text === this.pending) return; this.pending = ''; this.next = null;
+    if (!this.started) this.script = [];
   }
   prepare(text) { if (this.on && this.ready) { this.jobs.push(...this.order(text)); this.work(); } }
   pump() {
-    if (this.playing || !this.script?.length || !this.on || !this.ctx) return;
-    const clip = this.cache.get(this.script[0]); if (!clip) return;
-    this.script.shift(); const b = this.ctx.createBuffer(1, clip.audio.length, clip.rate); b.copyToChannel(clip.audio, 0);
+    if (this.playing || !this.on || this.ctx?.state !== 'running') return;
+    if (!this.script.length) { this.started = false; if (!this.next) return; this.script = this.next; this.next = null; }
+    const clip = this.cache.get(this.script[0].id); if (!clip) return;
+    this.started = true; this.script.shift(); const b = this.ctx.createBuffer(1, clip.audio.length, clip.rate); b.copyToChannel(clip.audio, 0);
     const src = this.playing = this.ctx.createBufferSource(); src.buffer = b; src.connect(this.ctx.destination);
     src.onended = () => { if (this.playing === src) { this.playing = null; this.pump(); } };
     src.start(); this.played = (this.played ?? 0) + 1;
   }
-  stop() { const p = this.playing; this.playing = null; this.script = []; this.jobs = []; try { p?.stop(); } catch {} }
+  stop() { const p = this.playing; this.playing = null; this.script = []; this.next = null; this.started = false; this.pending = ''; this.jobs = []; try { p?.stop(); } catch {} }
 }

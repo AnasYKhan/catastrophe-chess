@@ -1,43 +1,41 @@
-// The cat: original lines, and the squash-and-spring picture swap.
+// The cat: what it says about a move (the lines are in lines.js), and the squash-and-spring picture swap.
 import { Chess } from '../vendor/chess.js';
 import { VALUE, captureGain } from './review.js';
-const LINES = {
-  brilliant: ['You gave something away on purpose. I felt a purr coming on.', 'A sacrifice that works. I may let you use the good chair.'],
-  tricky: ['Not the best move. Much worse for their nerves, though.', 'Sly. I approve of the intent, if not the arithmetic.'],
-  great: ['The only move that held it together. You found it. Hm.', 'That was a good move. I am as surprised as you are.'],
-  best: ['Correct. I had a sigh prepared and everything.', 'The best move. Do not let it go to your head.'],
-  excellent: ['Very nearly perfect, like a cardboard box.', 'Lovely. I will knock over only one glass tonight.'],
-  good: ['Perfectly fine. So is dry food.', 'It works. Nobody will write songs about it.'],
-  book: ['Someone else thought of this long ago. Wake me when you begin.', 'Theory. I shall rest my eyes.'],
-  inaccuracy: ['Mm. I watched you choose that.', 'A small slip. I have filed it away forever.'],
-  mistake: ['Oh, sweetheart. No.', 'I am damp with disappointment.'],
-  miss: ['There was a gift on the floor and you stepped over it.', 'They slipped, and you politely looked away.'],
-  blunder: ['I screamed. The neighbours heard it.', 'How generous. They did not even have to ask.'],
-  forced: ['You had one legal move. Well done for locating it.', 'No choice at all. My favourite kind of freedom.'],
-};
+import { LINES, MOMENTS, FACTS, SAY, fresh, fill } from './lines.js';
 const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
-const pick = (list, seed) => list[seed % list.length];
 export function toSan(fen, moves, count = 1) {
   const c = new Chess(fen), out = [];
   for (const u of moves.slice(0, count)) { try { out.push(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san); } catch { break; } }
   return out;
 }
-export function explain({ move, rating, after }) {
-  const c = new Chess(move.after), out = [];
-  if (c.isCheckmate()) return 'That is checkmate. Goodnight.';
-  if (c.isDraw()) return 'And that makes it a draw.';
-  const bad = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(rating.label), reply = after?.[0];
-  if (reply?.mate > 0) out.push(`It allows mate in ${reply.mate}.`);
-  else if (reply?.mate < 0) out.push(`It forces mate in ${-reply.mate}.`);
-  const hanging = c.board().flat().filter((p) => p && p.color === move.color && p.type !== 'k').map((p) => [captureGain(c, p.square), p]).sort((a, b) => b[0] - a[0])[0];
-  if (hanging?.[0] >= 1 && (bad || rating.label === 'brilliant') && reply?.pv[0].slice(2, 4) === hanging[1].square) out.push(`It leaves the ${NAME[hanging[1].type]} on ${hanging[1].square} to be taken.`);
-  else if (move.captured && VALUE[move.captured] >= 3 && !bad) out.push(`It takes the ${NAME[move.captured]} on ${move.to}.`);
-  if (rating.label === 'tricky') out.push({ sacrifice: 'It offers material and dares them to take it.', mate: 'It threatens mate next move.', fork: 'It attacks two things at once.' }[rating.kind]);
-  if (bad || rating.label === 'tricky') { const b = toSan(move.before, [rating.best])[0]; if (b) out.push(`${b} was better.`); }
-  if (reply && !(reply.mate < 0)) { const r = toSan(move.after, reply.pv)[0]; if (r) out.push(`Expect ${r} next.`); }
+const BAD = ['inaccuracy', 'mistake', 'miss', 'blunder'], STRONG = ['best', 'great', 'brilliant'];
+// What stands out about this move, most interesting first. "earlier" is the same player's previous badges, latest first.
+export function moment({ move, rating, ply = 99, earlier = [] }) {
+  const bad = BAD.includes(rating.label), file = move.to[0];
+  if (bad) return ['mistake', 'blunder'].includes(rating.label) && ['mistake', 'blunder'].includes(earlier[0]) ? 'again' : move.piece === 'q' && ply <= 8 && !move.captured ? 'queenOut' : move.piece === 'k' && ply <= 24 && !/O-O/.test(move.san) && !new Chess(move.before).isCheck() ? 'kingWalk' : null;
+  if (['brilliant', 'tricky', 'forced'].includes(rating.label)) return null;
+  if (move.promotion) return 'promote'; if (move.captured === 'q') return move.piece === 'q' ? 'queenTrade' : 'tookQueen'; if (/O-O/.test(move.san)) return 'castle';
+  if (STRONG.includes(rating.label) && ['mistake', 'blunder'].includes(earlier[0])) return 'sorry'; if (STRONG.includes(rating.label) && STRONG.includes(earlier[0]) && STRONG.includes(earlier[1]) && !STRONG.includes(earlier[2])) return 'streak';
+  if (move.san.endsWith('+')) return 'check'; if (move.piece === 'q' && ply <= 8 && !move.captured) return 'queenOut'; if (move.piece === 'n' && 'ah'.includes(file) && ply <= 24 && !move.captured && !STRONG.includes(rating.label)) return 'rim';
+  return null;
+}
+const RARE = ['promote', 'queenTrade', 'tookQueen', 'again', 'streak', 'kingWalk'];
+export function comment({ move, rating, after, ply, earlier }, random = Math.random) {
+  const c = new Chess(move.after), label = rating.label, bad = BAD.includes(label), reply = after?.[0], fact = (k, v) => fill(fresh(FACTS[k]), v);
+  if (c.isCheckmate()) return fresh(SAY.mateNow); if (c.isDraw()) return fresh(SAY.drawNow);
+  const m = moment({ move, rating, ply, earlier }), out = [fresh(m && (RARE.includes(m) || random() < .6) ? MOMENTS[m] : LINES[label])];
+  const loose = c.board().flat().filter((p) => p && p.color === move.color && p.type !== 'k').map((p) => [captureGain(c, p.square), p]).sort((a, b) => b[0] - a[0])[0];
+  const hanging = loose?.[0] >= 1 && reply?.pv[0]?.slice(2, 4) === loose[1].square ? { p: NAME[loose[1].type], sq: loose[1].square } : null, next = reply && toSan(move.after, reply.pv)[0];
+  if (bad) {
+    if (reply?.mate > 0) out.push(fact('mated', { n: reply.mate })); else if (hanging) out.push(fact('hangs', hanging));
+    const b = toSan(move.before, [rating.best])[0]; if (b) out.push(fact('better', { m: b }));
+  } else if (label === 'tricky') { if (FACTS[rating.kind]) out.push(fact(rating.kind)); }
+  else if (reply?.mate < 0) out.push(fact('mating', { n: -reply.mate }));
+  else if (label === 'brilliant') { if (hanging) out.push(fact('bait', hanging)); }
+  else if (VALUE[move.captured] >= 3 && move.captured !== 'q' && random() < .6) out.push(fact('takes', { p: NAME[move.captured], sq: move.to }));
+  else if (next && !['book', 'forced'].includes(label) && random() < .3) out.push(fact('expect', { m: next }));
   return out.join(' ');
 }
-export const quip = (label, seed) => pick(LINES[label], seed);
 // Later folders win: open-licence cats, then cats used with permission, then private ones (cats-local/, git-ignored).
 const manifest = (dir) => fetch(`${dir}/manifest.json`).then((r) => (r.ok ? r.json() : {})).then((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [v].flat().map((f) => `${dir}/${f}`)]))).catch(() => ({}));
 const local = Object.assign({}, ...(await Promise.all([manifest('cats-permitted'), manifest('cats-local')])));

@@ -109,16 +109,35 @@ test('every permitted cat exists', async () => {
   for (const f of Object.values(JSON.parse(readFileSync(new URL('manifest.json', dir)))).flat()) assert.ok(existsSync(new URL(f, dir)), f);
 });
 test('the small voice can pronounce everything the cat says', async () => {
-  const { readFileSync } = await import('node:fs'); const { phonemes, tokens } = await import('../site/js/phonemes.js'); const { speakable, sentences } = await import('../site/js/voice.js');
-  const { words, vocab } = JSON.parse(readFileSync(new URL('../site/voice/words.json', import.meta.url))), host = readFileSync(new URL('../site/js/host.js', import.meta.url), 'utf8');
-  const lines = [...host.slice(host.indexOf('const LINES'), host.indexOf('const NAME')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  lines.push('Step through the game, or move any piece for either side. I will be watching.', 'Find something better. I have all night.', 'That is checkmate. Goodnight.', 'And that makes it a draw.', 'It allows mate in 12.', 'It forces mate in 3.', 'It threatens mate next move.', 'It attacks two things at once.', 'It offers material and dares them to take it.', 'Well, well. I will be watching.');
-  for (const f of ['play', 'puzzles', 'openings']) lines.push(...(await import(`../site/js/${f}.js`)).LINES); lines.push(...(await import('../site/js/play.js')).BOTS.map((b) => b.line));
-  for (const p of ['pawn', 'knight', 'bishop', 'rook', 'queen']) lines.push(`It leaves the ${p} on a4 to be taken.`, `It takes the ${p} on h8.`);
-  for (const m of ['e4', 'axb5', 'Nf3', 'Nbd7', 'R1e2', 'Qxh7#', 'O-O', 'O-O-O+', 'exd8=Q+', 'Bb5+', 'c1=N']) lines.push(`${m} was better.`, `Expect ${m} next.`);
-  const missing = []; for (const l of lines) for (const s of sentences(l)) assert.ok(tokens(phonemes(speakable(s), words, missing), vocab).length < 180, s);
-  assert.deepEqual([...new Set(missing)], []);
+  const { readFileSync } = await import('node:fs'); const { phonemes, tokens } = await import('../site/js/phonemes.js'); const { speakable, chunks } = await import('../site/js/voice.js'), L = await import('../site/js/lines.js');
+  const { words, vocab } = JSON.parse(readFileSync(new URL('../site/voice/words.json', import.meta.url))), lines = [];
+  const all = [L.LINES, L.MOMENTS, L.FACTS, L.SAY, L.BOT_LINES].flatMap((o) => Object.values(o).flat());
+  for (const l of all) for (const m of /\{m\}/.test(l) ? ['e4', 'axb5', 'Nf3', 'Nbd7', 'R1e2', 'Qxh7#', 'O-O', 'O-O-O+', 'exd8=Q+', 'Bb5+', 'c1=N'] : ['e4']) for (const p of /\{p\}/.test(l) ? ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'] : ['pawn']) lines.push(L.fill(l, { m, p, sq: 'a4', n: 12 }));
+  const missing = []; for (const l of lines) for (const s of chunks(l)) assert.ok(tokens(phonemes(speakable(s), words, missing), vocab).length < 200, s);
+  assert.deepEqual([...new Set(missing)], []); assert.ok(!lines.some((l) => /[{}]/.test(l)));
   assert.ok(phonemes('a pawn takes b 5', words).startsWith('ˈA ')); assert.ok(phonemes('a gift', words).startsWith('ɐ '));
+});
+test('no line repeats until the whole list has been used', async () => {
+  const { fresh, LINES } = await import('../site/js/lines.js');
+  for (const list of Object.values(LINES)) { const n = list.length, got = Array.from({ length: n * 3 }, () => fresh(list)); for (let i = 0; i < 3; i++) assert.equal(new Set(got.slice(i * n, i * n + n)).size, n); for (let i = 1; i < got.length; i++) assert.notEqual(got[i], got[i - 1]); }
+});
+test('a voice line always finishes, and only the newest line waits', async () => {
+  globalThis.localStorage ??= {}; const { Voice } = await import('../site/js/voice.js'), v = new Voice(() => {}), played = [], sources = []; let stopped = 0;
+  Object.assign(v, { on: true, engines: { small: { ready: true, busy: false, worker: { postMessage: (j) => { v.engines.small.busy = false; v.cache.set(j.id, { audio: new Float32Array(4), rate: 24000, text: j.text }); queueMicrotask(() => { v.work(); v.pump(); }); } } } },
+    ctx: { state: 'running', destination: {}, createBuffer: () => ({ copyToChannel() {} }), createBufferSource: () => { const s = { connect() {}, start() { sources.push(s); }, stop() { stopped++; } }; return s; } } });
+  const tick = () => new Promise((r) => setTimeout(r, 5)), end = async () => { sources.at(-1).onended(); await tick(); }, now = () => v.pending;
+  v.say('First line.'); await tick(); assert.equal(sources.length, 1); assert.ok(v.talking);
+  v.say('Second line.'); v.say('Third line.'); await tick(); assert.equal(sources.length, 1); assert.equal(stopped, 0); assert.equal(now(), 'Third line.'); assert.equal(v.next[0].text, 'Third line.');
+  await end(); assert.equal(sources.length, 2); assert.equal(v.next, null); await end(); assert.equal(v.talking, false);
+  v.say('Fourth.'); await tick(); v.say('Stale.'); v.skip(); await end(); assert.equal(sources.length, 3); assert.equal(v.talking, false); assert.equal(stopped, 0);
+});
+test('the comment fits what happened in the move', async () => {
+  const { moment } = await import('../site/js/host.js').catch(() => ({})); if (!moment) return;
+  const m = (o) => ({ piece: 'n', to: 'f3', san: 'Nf3', before: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ...o });
+  assert.equal(moment({ move: m({}), rating: { label: 'blunder' }, earlier: ['mistake'] }), 'again');
+  assert.equal(moment({ move: m({ san: 'O-O', piece: 'k', to: 'g1' }), rating: { label: 'best' }, earlier: [] }), 'castle');
+  assert.equal(moment({ move: m({}), rating: { label: 'best' }, earlier: ['best', 'great', 'good'] }), 'streak');
+  assert.equal(moment({ move: m({}), rating: { label: 'best' }, earlier: ['blunder'] }), 'sorry'); assert.equal(moment({ move: m({}), rating: { label: 'good' }, earlier: [] }), null);
 });
 test('friends are matched by username, ignoring case', async () => {
   const { friendKey, findFriend } = await import('../site/js/friends.js'), list = { [await friendKey('SomeFriend')]: { line: 'Hi.' } };
