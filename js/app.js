@@ -4,17 +4,21 @@ import { rateMove, settle, gameAccuracy, winChance } from './review.js';
 import { Board } from './board.js';
 import { pieceSvg } from './pieces.js';
 import { icon, LABELS } from './icons.js';
-import { Cat, quip, explain, toSan } from './host.js';
+import { Cat, quip, explain, toSan, pictures } from './host.js';
 import { gameSource } from './games.js';
 import { Sound, moveSound } from './sound.js';
 import { findFriend, findEffect } from './friends.js';
 import { Voice, VOICES } from './voice.js';
+import { playMode } from './play.js';
+import { puzzleMode } from './puzzles.js';
+import { openingMode } from './openings.js';
 const $ = (id) => document.getElementById(id), START = new Chess().fen();
 const make = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text ?? '', ...props });
 const reviewer = new Engine(), live = new Engine(), cache = new Map();
 const cat = new Cat(document.querySelector('#cat img')), voice = new Voice((t) => { $('voiceState').textContent = t; });
 const sound = new Sound();
 const s = { game: [], ratings: [], headers: {}, at: 0, extra: [], extraRatings: [], start: START, run: 0, look: null };
+let mode = 'review'; const modes = {};
 let openings = {}, friends = {}, friend = null, effect = null;
 const bookKey = (fen) => fen.split(' ').slice(0, 3).join(' ');
 const path = () => [...s.game.slice(0, s.at), ...s.extra];
@@ -32,8 +36,9 @@ function rate(moves, i, before, after, previous) {
   return r;
 }
 const board = new Board($('board'), {
-  legal: (sq) => new Chess(fen()).moves({ square: sq, verbose: true }).map((m) => m.to),
+  legal: (sq) => mode !== 'review' ? modes[mode].legal(sq) : new Chess(fen()).moves({ square: sq, verbose: true }).map((m) => m.to),
   onMove: async (from, to) => {
+    if (mode !== 'review') return modes[mode].onMove(from, to);
     const c = new Chess(fen()), options = c.moves({ square: from, verbose: true }).filter((m) => m.to === to);
     const promotion = options.length > 1 ? await promote(c.turn()) : options[0].promotion;
     if (options.length > 1 && !promotion) return false;
@@ -65,7 +70,7 @@ function followMove() {
   if (a.top < b.top + 8 || a.bottom > b.bottom - 8) box.scrollTop += a.top - b.top - b.height / 2;
 }
 async function render(aloud) {
-  s.look?.abort(); const ctl = s.look = new AbortController();
+  s.look?.abort(); if (mode !== 'review') return; const ctl = s.look = new AbortController();
   const moves = path(), last = moves.at(-1), f = fen(), extra = s.extra.length > 0;
   const now = new Chess(f), mogged = effect === 'mogged' && now.isCheckmate(); sound.stopClip();
   board.set(now, last); if (aloud && last) { if (mogged) sound.clip('mogged.mp3'); else sound.play(moveSound(last)); }
@@ -146,22 +151,24 @@ function drawSummary() {
   $('summary').replaceChildren(t, ...(key.length ? [make('p', 'Key moments'), keys] : []));
 }
 const FULL = { p: 8, n: 2, b: 2, r: 2, q: 1 }, WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9 };
-function player(el, color, chess) {
-  const [n, e] = color === 'w' ? ['White', 'WhiteElo'] : ['Black', 'BlackElo'], name = s.headers[n] ?? n, foe = color === 'w' ? 'b' : 'w';
+function player(el, color, chess, headers = s.headers) {
+  const [n, e] = color === 'w' ? ['White', 'WhiteElo'] : ['Black', 'BlackElo'], name = headers[n] ?? n, foe = color === 'w' ? 'b' : 'w';
   const pieces = chess.board().flat().filter(Boolean), count = (c, t) => pieces.filter((p) => p.color === c && p.type === t).length;
   const total = (c) => Object.keys(WORTH).reduce((sum, t) => sum + WORTH[t] * count(c, t), 0), lead = total(color) - total(foe);
   const avatar = make('span', name[0].toUpperCase(), { className: `avatar ${color}` }), who = make('div', '', { className: 'who' }), taken = make('div', '', { className: 'taken' });
-  who.append(make('b', name)); if (s.headers[e] && s.headers[e] !== '?') who.append(make('small', s.headers[e]));
+  who.append(make('b', name)); if (headers[e] && headers[e] !== '?') who.append(make('small', String(headers[e])));
   for (const t of 'pnbrq') { const k = Math.max(0, FULL[t] - count(foe, t)); if (k) taken.append(make('span', '', { innerHTML: pieceSvg(foe, t).repeat(k) })); }
   if (lead > 0) taken.append(make('small', `+${lead}`));
   el.replaceChildren(avatar, who, taken, make('span', chess.turn() === color && !chess.isGameOver() ? 'To move' : '', { className: 'turn' }));
 }
-function names() { const c = new Chess(fen()); player($('topPlayer'), board.flipped ? 'w' : 'b', c); player($('bottomPlayer'), board.flipped ? 'b' : 'w', c); }
+const players = (c, h) => { player($('topPlayer'), board.flipped ? 'w' : 'b', c, h); player($('bottomPlayer'), board.flipped ? 'b' : 'w', c, h); };
+const names = () => { if (mode === 'review') players(new Chess(fen()), s.headers); };
 async function load(pgn, me) {
   friend = await findFriend(me, friends);
   const c = new Chess(); c.loadPgn(pgn); const game = c.history({ verbose: true }); if (!game.length) throw new Error('There are no moves in that PGN.');
   effect = await findEffect([c.getHeaders().White, c.getHeaders().Black], friends);
-  const run = ++s.run; Object.assign(s, { game, ratings: [], headers: c.getHeaders(), at: 0, extra: [], extraRatings: [], start: game[0].before }); cache.clear();
+  const run = ++s.run; Object.assign(s, { me, game, ratings: [], headers: c.getHeaders(), at: 0, extra: [], extraRatings: [], start: game[0].before }); cache.clear();
+  if (mode !== 'review') await enter('review', false);
   board.flip(!!me && s.headers.Black?.toLowerCase() === me.toLowerCase()); names(); $('loader').close(); $('summary').replaceChildren(make('p', 'Reviewing every move', { className: 'empty' })); drawMoves(); render(false);
   const bar = $('progress'); bar.hidden = false; bar.value = 0; const opts = { depth: 14, multipv: 2 };
   let before = await look(reviewer, s.start, opts);
@@ -204,8 +211,8 @@ async function more(mine, user, first) {
 function openLoader() { $('loader').showModal(); if (!$('user').value && localStorage.user) { $('user').value = localStorage.user; $('site').value = localStorage.site ?? 'chesscom'; find(); } }
 const start = (pgn, me) => load(pgn, me).catch((e) => { $('loadError').textContent = `That game could not be read. ${e.message}`; if (!$('loader').open) $('loader').showModal(); });
 $('find').onclick = find; $('user').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); find(); } };
-$('usePgn').onclick = () => start($('pgn').value); $('newgame').onclick = openLoader; $('site').onchange = () => { if ($('user').value.trim()) find(); };
-$('flip').onclick = () => { board.flip(); names(); render(false); }; $('backgame').onclick = () => go(s.at);
+$('usePgn').onclick = () => start($('pgn').value); $('site').onchange = () => { if ($('user').value.trim()) find(); };
+$('flip').onclick = () => { board.flip(); if (mode === 'review') { names(); render(false); } else modes[mode].redraw(); }; $('backgame').onclick = () => go(s.at);
 let timer = null;
 const autoplay = (on = !timer) => { clearInterval(timer); timer = on ? setInterval(() => (s.extra.length || s.at >= s.game.length ? autoplay(false) : go(s.at + 1)), 1400) : null; $('play').classList.toggle('on', !!timer); $('play').setAttribute('aria-label', timer ? 'Pause' : 'Play'); };
 $('play').onclick = () => autoplay();
@@ -213,7 +220,8 @@ document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { doc
 $('soundOn').checked = sound.on; $('soundOn').onchange = (e) => sound.toggle(e.target.checked); addEventListener('pointerdown', () => sound.wake(), { once: true });
 const nav = { first: () => go(0), prev: back, next: () => { if (!s.extra.length) go(s.at + 1); }, last: () => go(s.game.length) };
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = nav[b.dataset.go]; });
-addEventListener('keydown', (e) => { if (document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const a = { ArrowLeft: 'prev', ArrowRight: 'next', Home: 'first', End: 'last' }[e.key]; if (a) { e.preventDefault(); nav[a](); } else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); autoplay(); } else if (e.key === 'f' && !e.metaKey && !e.ctrlKey) $('flip').click(); });
+document.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => modes[mode].nav[b.dataset.step]?.(); });
+addEventListener('keydown', (e) => { if (document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const a = { ArrowLeft: 'prev', ArrowRight: 'next', Home: 'first', End: 'last' }[e.key]; if (a) { e.preventDefault(); (mode === 'review' ? nav : modes[mode].nav)[a]?.(); } else if (e.key === ' ' && mode === 'review' && e.target.tagName !== 'BUTTON') { e.preventDefault(); autoplay(); } else if (e.key === 'f' && !e.metaKey && !e.ctrlKey) $('flip').click(); });
 $('graph').parentElement.onclick = (e) => { const b = $('graph').getBoundingClientRect(); if (s.game.length) go(Math.round((e.clientX - b.left) / b.width * s.game.length)); };
 for (const [kind, title] of [['small', 'Quick to load (13 MB)'], ['large', 'Bigger download (90 MB)']]) { const g = make('optgroup', '', { label: title }); g.append(...VOICES[kind].map(([v, n]) => make('option', n, { value: v }))); $('voicePick').append(g); }
 $('voicePick').value = voice.voice; const hear = () => voice.say(s.game.length ? $('speech').textContent : 'Well, well. I will be watching.');
@@ -224,5 +232,16 @@ $('settings').addEventListener('toggle', (e) => { if (e.newState === 'open' && !
 fetch('cats/credits.json').then((r) => r.json()).then((list) => $('credits').replaceChildren(...list.map((c) => { const li = make('li'); li.append(make('a', c.title, { href: c.source, target: '_blank', rel: 'noopener' }), ` by ${c.author}, ${c.license}. ${c.changes}.`); return li; }))).catch(() => {});
 friends = await fetch('data/friends.json').then((r) => r.json()).catch(() => ({}));
 openings = await fetch('data/openings.json').then((r) => r.json()).catch(() => ({}));
-names(); render(false); openLoader();
-window.app = { s, cache, voice, board, sound };
+let foe = null;
+function enter(next, open = true) {
+  if (!['review', 'play', 'puzzles', 'openings'].includes(next)) next = 'review'; autoplay(false); s.look?.abort(); voice.stop(); sound.stopClip(); modes[mode]?.leave?.(); mode = next; history.replaceState(null, '', `#${next}`);
+  document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-current', b.dataset.mode === next ? 'page' : 'false')); document.querySelectorAll('[data-pane]').forEach((n) => { n.hidden = n.dataset.pane !== next; });
+  $('evalbar').classList.remove('off'); board.stamp(null); board.guide([]); for (const id of ['retry', 'showbest', 'backgame']) $(id).hidden = true;
+  if (next !== 'review') return modes[next].enter(); board.flip(!!s.me && s.headers.Black?.toLowerCase() === s.me.toLowerCase()); names(); render(false); if (open && !s.game.length) openLoader();
+}
+const ctx = (name) => ({ $, make, board, talk, sound, voice, moveSound, promote, players, showEval, hint, rate, openings: () => openings, active: () => mode === name, picture: (m) => pictures(m)[0], cached: (f) => cache.get(f)?.lines[0], look: (f, opts) => look(live, f, opts), foe: () => (foe ??= new Engine()), review: (pgn, me) => start(pgn, me),
+  say: (r, m, n) => { talk(r.label, `${m.san} · ${r.label}`, lineFor(r, m, n), true); $('verdict').insertAdjacentHTML('afterbegin', icon(r.label)); $('verdict').style.setProperty('--tone', `var(--${r.label})`); } });
+Object.assign(modes, { play: playMode(ctx('play')), puzzles: puzzleMode(ctx('puzzles')), openings: openingMode(ctx('openings')) });
+document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { if (b.dataset.mode !== mode) enter(b.dataset.mode); }; });
+$('newgame').onclick = () => { if (mode !== 'review') enter('review', false); openLoader(); };
+window.app = { s, cache, voice, board, sound, modes, enter, get mode() { return mode; } }; enter(location.hash.slice(1) || 'review');
